@@ -52,6 +52,13 @@ class Recorder:
     def on_response(self, resp: Response) -> None:
         req = resp.request
         ctype = resp.headers.get("content-type", "")
+        if req.resource_type == "script" and re.search(r"cdn\.elvanto.*/(roster|member/app)", resp.url):
+            (DEBUG / "js").mkdir(exist_ok=True)
+            try:
+                (DEBUG / "js" / slug(urlparse(resp.url).path, 120)).write_bytes(resp.body())
+            except Exception:
+                pass
+            return
         if req.resource_type not in ("xhr", "fetch") and "json" not in ctype:
             return
         self.n += 1
@@ -81,7 +88,15 @@ class Recorder:
         except Exception:
             pass
         page.screenshot(path=f"{base}.png", full_page=True)
-        Path(f"{base}.html").write_text(page.content())
+        html = page.content()
+        Path(f"{base}.html").write_text(html)
+        i = html.find("Roster.init(")
+        if i >= 0:  # the roster page embeds its data as JSON
+            try:
+                obj, _ = json.JSONDecoder().raw_decode(html[i + len("Roster.init("):])
+                Path(f"{base}.roster.json").write_text(json.dumps(obj, indent=1))
+            except ValueError:
+                pass
         print(f"  [snap] {base.name} ({urlparse(page.url).path})")
 
 
@@ -132,6 +147,36 @@ def report_service_links(page: Page, target: date) -> list[str]:
     return hits
 
 
+def explore_roster(page: Page, base: str, rec: Recorder) -> None:
+    """Open the roster and try its previous/upcoming service switcher."""
+    print("\n== roster explore")
+    page.goto(base + "/roster/", wait_until="domcontentloaded")
+    rec.snapshot(page, "roster_explore")
+    change = page.get_by_role("button", name=re.compile("^change$", re.I))
+    if not change.count():
+        print("  no Change button")
+        return
+    change.first.click()
+    page.wait_for_timeout(1500)
+    rec.snapshot(page, "roster_change_open")
+    opts = page.locator(".dropdown-menu:visible a, .dropdown-menu:visible li, [role=menuitem]:visible")
+    labels = [t.strip() for t in opts.all_inner_texts() if t.strip()][:20]
+    print(f"  options: {labels}")
+    for want in ("All Services", "Previous"):
+        for i, t in enumerate(labels):
+            if want.lower() in t.lower():
+                try:
+                    if not page.locator(".dropdown-menu:visible").count():
+                        change.first.click()
+                        page.wait_for_timeout(800)
+                    page.get_by_text(t, exact=True).first.click()
+                    page.wait_for_timeout(2500)
+                    rec.snapshot(page, f"roster_{want}")
+                except Exception as e:
+                    print(f"  click {t!r} failed: {type(e).__name__}")
+                break
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--headless", action="store_true")
@@ -160,6 +205,8 @@ def main() -> None:
 
         login(page, base, user, pw)
         rec.snapshot(page, "after_login")
+
+        explore_roster(page, base, rec)
 
         hits: list[str] = []
         for path in CANDIDATE_PATHS:
