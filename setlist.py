@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-from playwright.sync_api import Page, TimeoutError as PWTimeout, sync_playwright
+from playwright.sync_api import Error as PWError, Page, TimeoutError as PWTimeout, sync_playwright
 
 TZ = ZoneInfo("Australia/Sydney")
 DATA = Path("data")
@@ -50,6 +50,8 @@ def goto(page: Page, url: str) -> None:
             if attempt == 2:
                 raise SetlistError(f"timed out loading {urlparse(url).path} (after retry)")
             print(f"Timeout loading {urlparse(url).path}, retrying once...")
+        except PWError as e:
+            raise SetlistError(f"could not load {urlparse(url).path}: {str(e).splitlines()[0][:150]}")
 
 
 def save_debug(page: Page, label: str, enabled: bool) -> None:
@@ -280,8 +282,16 @@ def main() -> int:
     if not (base and user and pw):
         print("ERROR: ELVANTO_URL, ELVANTO_USERNAME and ELVANTO_PASSWORD must be set", file=sys.stderr)
         return 1
-    if not base.startswith("http"):
-        base = "https://" + base
+    # Accept "host", "https://host", "https://host/path" (and typo'd schemes): keep only the host.
+    host = re.sub(r"^(?:[a-z]+:?/+)+", "", base.strip(), flags=re.I).split("/")[0]
+    if re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host):  # local mock for testing
+        base = f"http://{host}"
+    elif not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", host, flags=re.I):
+        print("ERROR: ELVANTO_URL doesn't look like an Elvanto address (e.g. https://yourchurch.elvanto.com.au)",
+              file=sys.stderr)
+        return 1
+    else:
+        base = f"https://{host}"
 
     try:
         target = date.fromisoformat(args.date) if args.date else upcoming_sunday()
@@ -308,8 +318,8 @@ def main() -> int:
     except SetlistError as e:
         print(f"ERROR: {e}. Existing files left unchanged.", file=sys.stderr)
         return 1
-    except PWTimeout as e:
-        print(f"ERROR: browser timeout ({str(e).splitlines()[0][:120]}). Existing files left unchanged.",
+    except (PWTimeout, PWError) as e:
+        print(f"ERROR: browser error ({str(e).splitlines()[0][:120]}). Existing files left unchanged.",
               file=sys.stderr)
         return 1
 
