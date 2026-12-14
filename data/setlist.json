@@ -1,0 +1,12 @@
+{
+  "service_date": "2026-12-20",
+  "status": "no_songs_yet",
+  "generated_at": "2026-12-14T08:04:39Z",
+  "services": [
+    {
+      "name": "Sunday 10AM",
+      "start_time": "10:00",
+      "songs": []
+    }
+  ]
+}
