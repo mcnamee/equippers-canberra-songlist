@@ -24,7 +24,7 @@ python setlist.py --headed --debug     # watch it; save screenshots/HTML/raw JSO
 
 ## GitHub Action
 
-`.github/workflows/setlist.yml` runs Thu and Sat at 8pm Canberra (AEDT) and on demand (optional date input). Needs repo secrets `ELVANTO_URL`, `ELVANTO_USERNAME`, `ELVANTO_PASSWORD`; optional repo variable `SERVICE_NAME_FILTER`. Commits only when the set list actually changes.
+`.github/workflows/setlist.yml` runs Mon and Tue at 5pm and Wed at 3pm Canberra time (AEDT) and on demand (optional date input). Needs repo secrets `ELVANTO_URL`, `ELVANTO_USERNAME`, `ELVANTO_PASSWORD`; optional repo variable `SERVICE_NAME_FILTER`. Commits only when the set list actually changes.
 
 ## Local setup
 

@@ -2,10 +2,11 @@ name: setlist
 
 on:
   schedule:
-    # Thursday and Saturday at 8pm Canberra time.
-    # 09:00 UTC = 8pm AEDT (UTC+11, early Oct - early Apr).
-    # During AEST (UTC+10) this runs at 7pm; for 8pm AEST use: 0 10 * * 4,6
-    - cron: "0 9 * * 4,6"
+    # Canberra time. Cron runs on UTC; these are for AEDT (UTC+11, early Oct - early Apr):
+    #   Mon & Tue 5pm AEDT = 06:00 UTC, Wed 3pm AEDT = 04:00 UTC.
+    # AEST (UTC+10) equivalents: "0 7 * * 1,2" and "0 5 * * 3".
+    - cron: "0 6 * * 1,2"
+    - cron: "0 4 * * 3"
   workflow_dispatch:
     inputs:
       date:
