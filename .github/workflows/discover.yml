@@ -1,0 +1,42 @@
+# TEMPORARY: runs discover.py on Actions. The repo is public, so all output is
+# encrypted to a key held outside GitHub and nothing personal goes to the log.
+name: discover
+on:
+  workflow_dispatch:
+  push:
+    paths: [discover.py, .github/workflows/discover.yml]
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt && playwright install --with-deps chromium
+      - name: Run discovery (output to debug/ only)
+        env:
+          ELVANTO_URL: ${{ secrets.ELVANTO_URL }}
+          ELVANTO_USERNAME: ${{ secrets.ELVANTO_USERNAME }}
+          ELVANTO_PASSWORD: ${{ secrets.ELVANTO_PASSWORD }}
+        run: |
+          mkdir -p debug
+          set +e
+          python discover.py --headless --no-manual > debug/console.log 2>&1
+          echo "discover.py exit code: $?"
+      - name: Encrypt debug bundle
+        run: |
+          tar czf bundle.tgz debug
+          openssl rand -out key.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in bundle.tgz -out bundle.tgz.enc -pass file:key.bin
+          openssl pkeyutl -encrypt -pubin -inkey .github/discovery/public.pem -in key.bin -out key.bin.enc
+          rm -rf debug bundle.tgz key.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discovery-encrypted
+          path: |
+            bundle.tgz.enc
+            key.bin.enc
+          retention-days: 1
