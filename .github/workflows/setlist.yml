@@ -1,0 +1,72 @@
+name: setlist
+
+on:
+  schedule:
+    # Thursday and Saturday at 8pm Canberra time.
+    # 09:00 UTC = 8pm AEDT (UTC+11, early Oct - early Apr).
+    # During AEST (UTC+10) this runs at 7pm; for 8pm AEST use: 0 10 * * 4,6
+    - cron: "0 9 * * 4,6"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Service date YYYY-MM-DD (blank = upcoming Sunday)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: setlist
+  cancel-in-progress: false
+
+jobs:
+  setlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: playwright install --with-deps chromium
+
+      - name: Install Chromium system deps (cached browser)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: playwright install-deps chromium
+
+      - name: Fetch set list
+        env:
+          ELVANTO_URL: ${{ secrets.ELVANTO_URL }}
+          ELVANTO_USERNAME: ${{ secrets.ELVANTO_USERNAME }}
+          ELVANTO_PASSWORD: ${{ secrets.ELVANTO_PASSWORD }}
+          SERVICE_NAME_FILTER: ${{ vars.SERVICE_NAME_FILTER }}
+          INPUT_DATE: ${{ inputs.date }}
+        run: python setlist.py ${INPUT_DATE:+--date "$INPUT_DATE"}
+
+      - name: Commit if changed
+        run: |
+          git add data
+          if git diff --cached --quiet; then
+            echo "No changes."
+            exit 0
+          fi
+          d=$(python -c "import json;print(json.load(open('data/setlist.json'))['service_date'])")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Set list for $d"
+          git push

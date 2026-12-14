@@ -1,6 +1,30 @@
 # Equippers Canberra set list
 
-Scrapes the upcoming Sunday's set list from Elvanto (web UI via Playwright) and publishes it as JSON in `data/`.
+Fetches the upcoming Sunday's set list from Elvanto (web login via Playwright) and publishes it as JSON:
+
+- `data/setlist.json` - the upcoming Sunday (Australia/Sydney), overwritten each run
+- `data/history/YYYY-MM-DD.json` - archived copy per Sunday
+
+Raw URL: `https://raw.githubusercontent.com/mcnamee/equippers-canberra-songlist/<branch>/data/setlist.json`
+
+## How it works
+
+After logging in, `setlist.py` calls `/roster/?all_services` - the same internal JSON the roster's "All Services" view loads - and keeps only song fields (title, artist, key, arrangement) from `type: "song"` plan items. Volunteer names, notes and files are never written. Fallbacks: the UI's All Services switch, then the `Roster.init(...)` data embedded in `/roster/`.
+
+```bash
+python setlist.py                      # upcoming Sunday
+python setlist.py --date 2027-01-03    # override (writes history only, unless it is the upcoming Sunday)
+python setlist.py --headed --debug     # watch it; save screenshots/HTML/raw JSON to ./debug/
+```
+
+- Service found, no songs yet: writes `status: "no_songs_yet"`, exit 0.
+- Login/MFA/captcha failure, page failure or no service that day: exit 1, files untouched.
+- `SERVICE_NAME_FILTER` (optional): case-insensitive substring on the service name.
+- Song field names are logged (names only, never values) as `[fields] ...` so the mapping can be checked.
+
+## GitHub Action
+
+`.github/workflows/setlist.yml` runs Thu and Sat at 8pm Canberra (AEDT) and on demand (optional date input). Needs repo secrets `ELVANTO_URL`, `ELVANTO_USERNAME`, `ELVANTO_PASSWORD`; optional repo variable `SERVICE_NAME_FILTER`. Commits only when the set list actually changes.
 
 ## Local setup
 
@@ -11,7 +35,7 @@ playwright install chromium
 cp .env.example .env   # fill in credentials
 ```
 
-## Step 1 - discovery
+## Discovery (troubleshooting)
 
 ```bash
 python discover.py
