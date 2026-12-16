@@ -1,12 +1,48 @@
 {
   "service_date": "2026-12-20",
-  "status": "no_songs_yet",
-  "generated_at": "2026-12-14T08:04:39Z",
+  "status": "published",
+  "generated_at": "2026-12-16T15:16:34Z",
   "services": [
     {
       "name": "Sunday 10AM",
       "start_time": "10:00",
-      "songs": []
+      "songs": [
+        {
+          "order": 1,
+          "title": "Hark The Herald Angels Sing",
+          "artist": null,
+          "key": "G",
+          "arrangement": "Original Arrangement"
+        },
+        {
+          "order": 2,
+          "title": "FATHER'S HOUSE",
+          "artist": null,
+          "key": "D",
+          "arrangement": "Original Arrangement"
+        },
+        {
+          "order": 3,
+          "title": "Best Part",
+          "artist": null,
+          "key": null,
+          "arrangement": "Original Arrangement"
+        },
+        {
+          "order": 4,
+          "title": "Worthy Of It All",
+          "artist": null,
+          "key": "D",
+          "arrangement": "Original Arrangement"
+        },
+        {
+          "order": 5,
+          "title": "Joy To The World",
+          "artist": null,
+          "key": "D",
+          "arrangement": "Original Arrangement"
+        }
+      ]
     }
   ]
 }
