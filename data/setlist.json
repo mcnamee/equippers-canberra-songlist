@@ -1,7 +1,7 @@
 {
-  "service_date": "2026-12-20",
+  "service_date": "2027-01-03",
   "status": "published",
-  "generated_at": "2026-12-16T15:16:34Z",
+  "generated_at": "2026-12-28T15:29:24Z",
   "services": [
     {
       "name": "Sunday 10AM",
@@ -9,37 +9,23 @@
       "songs": [
         {
           "order": 1,
-          "title": "Hark The Herald Angels Sing",
+          "title": "Promised Land",
           "artist": null,
-          "key": "G",
+          "key": "Eb",
           "arrangement": "Original Arrangement"
         },
         {
           "order": 2,
-          "title": "FATHER'S HOUSE",
+          "title": "Jesus Be The Name",
           "artist": null,
-          "key": "D",
+          "key": "F",
           "arrangement": "Original Arrangement"
         },
         {
           "order": 3,
-          "title": "Best Part",
+          "title": "I Speak Jesus",
           "artist": null,
-          "key": null,
-          "arrangement": "Original Arrangement"
-        },
-        {
-          "order": 4,
-          "title": "Worthy Of It All",
-          "artist": null,
-          "key": "D",
-          "arrangement": "Original Arrangement"
-        },
-        {
-          "order": 5,
-          "title": "Joy To The World",
-          "artist": null,
-          "key": "D",
+          "key": "F",
           "arrangement": "Original Arrangement"
         }
       ]

@@ -1,0 +1,34 @@
+{
+  "service_date": "2027-01-03",
+  "status": "published",
+  "generated_at": "2026-12-28T15:29:24Z",
+  "services": [
+    {
+      "name": "Sunday 10AM",
+      "start_time": "10:00",
+      "songs": [
+        {
+          "order": 1,
+          "title": "Promised Land",
+          "artist": null,
+          "key": "Eb",
+          "arrangement": "Original Arrangement"
+        },
+        {
+          "order": 2,
+          "title": "Jesus Be The Name",
+          "artist": null,
+          "key": "F",
+          "arrangement": "Original Arrangement"
+        },
+        {
+          "order": 3,
+          "title": "I Speak Jesus",
+          "artist": null,
+          "key": "F",
+          "arrangement": "Original Arrangement"
+        }
+      ]
+    }
+  ]
+}
