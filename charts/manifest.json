@@ -9,9 +9,14 @@
   "chart": "cho",
   "pdf": true,
   "source": "pdf",
-  "warnings": [],
-  "sig": "4a354744083b365d",
-  "updated": "2026-12-30T20:06:23Z"
+  "warnings": [
+   "page 1: read as two columns",
+   "page 2: read as two columns",
+   "page 3: read as two columns"
+  ],
+  "sig": "a191c63aebb2afcd",
+  "updated": "2026-12-30T20:35:55Z",
+  "conv": 3
  },
  "31f7c376-8374-4273-8867-26130ad8f9d6": {
   "title": "FATHER'S HOUSE",
@@ -24,8 +29,9 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "15ba0cf5557fa531",
-  "updated": "2026-12-30T20:16:11Z"
+  "sig": "07685598ef2779ea",
+  "updated": "2026-12-30T20:35:49Z",
+  "conv": 3
  },
  "417f9684-9cd2-4eff-b317-b9d4c825c7e0": {
   "title": "Hark The Herald Angels Sing",
@@ -37,9 +43,13 @@
   "chart": "cho",
   "pdf": true,
   "source": "pdf",
-  "warnings": [],
-  "sig": "e4d1e99c30e5b66e",
-  "updated": "2026-12-30T20:09:14Z"
+  "warnings": [
+   "page 1: read as two columns",
+   "page 2: read as two columns"
+  ],
+  "sig": "8e20f31cc21dc26c",
+  "updated": "2026-12-30T20:35:48Z",
+  "conv": 3
  },
  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
   "title": "I Speak Jesus",
@@ -124,7 +134,8 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "38b152aad2438092",
-  "updated": "2026-12-30T20:06:24Z"
+  "sig": "3026360ffbd44385",
+  "updated": "2026-12-30T20:35:56Z",
+  "conv": 3
  }
 }
