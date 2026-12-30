@@ -45,7 +45,7 @@ HISTORY = ROOT / "data" / "history"
 PLAYLISTS = ROOT / "data" / "playlists"
 LIBRARY = ROOT / "data" / "library.json"
 ITERATIONS = 310_000
-CONVERTER = 3  # bump when conversion improves, so cached songs are converted again
+CONVERTER = 4  # bump when conversion improves, so cached songs are converted again
 CHECK = b"equippers-bass-charts"
 
 sys.path.insert(0, str(ROOT / "charts"))
@@ -253,7 +253,14 @@ skill.page_words = lambda page: _page_words(_SharpPage(page))
 
 
 def _tidy_sections(cho: str) -> str:
-    return re.sub(r"^\{section: [A-Z][a-z]?\d{0,2}\s+(?=[A-Z]{3})", "{section: ", cho, flags=re.M)
+    cho = re.sub(r"^\{section: [A-Z][a-z]?\d{0,2}\s+(?=[A-Z]{3})", "{section: ", cho, flags=re.M)
+    out = []
+    for line in cho.split("\n"):
+        # Beat marks (/ and |) merged into a lyric line land mid-word; the chords carry the timing there.
+        if not line.startswith(("{", "|", ":", "‖")) and re.sub(r"\[[^\]]*\]|\s", "", line):
+            line = re.sub(r" {2,}", " ", re.sub(r"\[\*(?:/+|[|:‖]+)\]", "", line)).strip()
+        out.append(line)
+    return "\n".join(out)
 
 
 def extract_pdf(pdf: bytes) -> tuple[str | None, list[str]]:
