@@ -266,48 +266,6 @@ def write_if_changed(path: Path, result: dict) -> bool:
     return True
 
 
-def discover_songs(page: Page, origin: str) -> None:
-    """TEMP: log how a song is found and what its page offers (titles and structure only)."""
-    from urllib.parse import parse_qs
-    mask = lambda v: re.sub(r"[0-9a-f]{8}-[0-9a-f-]{27,}|[A-Za-z0-9_-]{20,}", "*", v)[:110]
-    def shape(o, d=0):
-        if d > 3: return "…"
-        if isinstance(o, dict): return {k: shape(v, d + 1) for k, v in list(o.items())[:30]}
-        if isinstance(o, list): return [shape(o[0], d + 1), f"x{len(o)}"] if o else []
-        return type(o).__name__
-    def on_resp(r):
-        u = r.url.replace(origin, "")
-        if r.request.resource_type in ("xhr", "fetch") and u.startswith("/"):
-            print(f"[songs] XHR {r.request.method} {urlparse(u).path} params={sorted(parse_qs(urlparse(u).query))} {r.headers.get('content-type','')[:25]}")
-    page.on("response", on_resp)
-    goto(page, origin + "/songs/?search=Praise")
-    page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
-    rows = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim().slice(0, 60)])")
-    hits = [(h, t) for h, t in rows if re.match(r"^/songs/[^/?#]+/$", h or "") and h != "/songs/free/"]
-    print(f"[songs] results: {[(mask(h), t) for h, t in hits][:15]}")
-    rows_tr = page.locator("table tbody tr")
-    print(f"[songs] table rows: {rows_tr.count()} first row cells: {[c[:40] for c in rows_tr.first.locator('td').all_inner_texts()] if rows_tr.count() else None}")
-    pick = next((h for h, t in hits if t.lower().split("\n")[0].strip() == "praise"), hits[0][0] if hits else None)
-    if not pick:
-        return
-    goto(page, origin + pick)
-    page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
-    html = page.content()
-    print(f"[songs] song page {mask(page.url.replace(origin, ''))} title={page.title()!r} html={len(html)}")
-    for m in re.finditer(r"([A-Z][A-Za-z]+)\.init\(", html):
-        try:
-            obj, _ = json.JSONDecoder().raw_decode(html[m.end():])
-            print(f"[songs] inline {m[1]}.init shape={json.dumps(shape(obj))[:1500]}")
-        except ValueError:
-            pass
-    links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim().slice(0, 40)])")
-    for h, t in links:
-        if h and re.search(r"file|pdf|chord|arrangement|songs/", h, re.I):
-            print(f"[songs] link {mask(h)!r} text={t!r}")
-    print(f"[songs] headings: {[x[:50] for x in page.locator('h1,h2,h3,h4,.nav-tabs a,[role=tab]').all_inner_texts()][:30]}")
-    page.remove_listener("response", on_resp)
-
-
 def sync_charts(page: Page, origin: str, services: list[dict]) -> None:
     """Update the bass chart app's encrypted charts. Never fails the set list run."""
     passphrase = os.environ.get("CHARTS_PASSPHRASE", "")
@@ -376,8 +334,6 @@ def main() -> int:
                 (DEBUG / "services.json").write_text(json.dumps(services, indent=1))
             if not args.no_charts:
                 sync_charts(page, origin, services)
-            if os.environ.get("DISCOVER_SONGS") == "1":
-                discover_songs(page, origin)
             browser.close()
         result = build(services, target, name_filter)
     except SetlistError as e:

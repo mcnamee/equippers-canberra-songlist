@@ -42,6 +42,7 @@ OUT = ROOT / "docs" / "data"
 MANIFEST = ROOT / "charts" / "manifest.json"
 HISTORY = ROOT / "data" / "history"
 PLAYLISTS = ROOT / "data" / "playlists"
+LIBRARY = ROOT / "data" / "library.json"
 ITERATIONS = 310_000
 CONVERTER = 2  # bump when conversion improves, so cached songs are converted again
 CHECK = b"equippers-bass-charts"
@@ -295,6 +296,52 @@ def _clean_err(e: Exception) -> str:
     return f"{type(e).__name__}: {msg}"
 
 
+# ---------------------------------------------------------- library songs
+
+def library_requests() -> list[dict]:
+    """data/library.json: {"songs": ["Praise", {"title": "Goodness of God", "key": "Ab"}]}"""
+    if not LIBRARY.exists():
+        return []
+    out = []
+    for s in json.loads(LIBRARY.read_text()).get("songs", []):
+        s = {"title": s} if isinstance(s, str) else s
+        if s.get("title"):
+            out.append(s)
+    return out
+
+
+def find_library_song(page, origin: str, req: dict) -> dict | None:
+    """Find a song in Elvanto's member Songs area and describe it like a roster plan song."""
+    from urllib.parse import parse_qs, quote, urlparse as up
+    title = req["title"].strip()
+    want = title.lower()
+
+    def open_song(path: str) -> bool:
+        r = page.goto(origin + path, wait_until="domcontentloaded", timeout=45_000)
+        t = page.title().strip().lower()  # "<Title> • Songs • <Church>"
+        return bool(r and r.ok) and t.startswith(want) and not t[len(want):len(want) + 1].isalnum()
+
+    path = f"/songs/{_slug(title)}/"
+    if not open_song(path):
+        page.goto(origin + "/songs/?search=" + quote(title), wait_until="domcontentloaded", timeout=45_000)
+        page.wait_for_load_state("networkidle", timeout=45_000)
+        rows = page.eval_on_selector_all(
+            "table tbody tr", "trs => trs.map(tr => { const a = tr.querySelector('a[href^=\"/songs/\"]');"
+            " return a ? [a.getAttribute('href'), (tr.querySelector('td')?.innerText || a.innerText).trim()] : null }).filter(Boolean)")
+        path = next((h for h, t in rows if t.split("\n")[0].strip().lower() == want), None)
+        if not path or not open_song(path):
+            return None
+
+    links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim()])")
+    slug = path.strip("/").split("/")[-1]
+    pdfs = [(h, t) for h, t in links if h and re.match(rf"^/songs/{re.escape(slug)}/[^?#]+\.pdf$", h, re.I)]
+    sid = next((parse_qs(up(h).query).get("id", [None])[0] for h, _ in links if h and h.startswith("/songs/pdf/?")), None)
+    names = [t for _, t in pdfs]
+    key = req.get("key") or next((t for t in names if KEYNAME.match(t)), None)
+    return {"id": sid or "lib-" + slug, "title": title, "key": key, "bpm": None, "meter": None,
+            "arrangement": None, "charts": [{"type": "chart", "name": t, "data": h} for h, t in pdfs]}
+
+
 # ------------------------------------------------------------------- sync
 
 def sync(page, origin: str, services: list[dict], passphrase: str, force: bool = False) -> None:
@@ -308,6 +355,22 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
             if isinstance(song, dict) and song.get("id") and song.get("title"):
                 songs.setdefault(str(song["id"]), song)
     print(f"[charts] {len(songs)} song(s) in upcoming services")
+    for req in library_requests():
+        known = next((k for k, v in manifest.items() if v.get("title", "").lower() == req["title"].strip().lower()
+                      and v.get("library")), None)
+        if any(s.get("title", "").strip().lower() == req["title"].strip().lower() for s in songs.values()):
+            continue  # it's in a set already
+        try:
+            found = find_library_song(page, origin, req)
+        except Exception as e:
+            print(f"[charts] library '{req['title']}': lookup failed ({_clean_err(e)})")
+            continue
+        if not found:
+            print(f"[charts] library '{req['title']}': not found in Elvanto's Songs")
+            continue
+        found["library"] = True
+        songs.setdefault(str(found["id"]), found)
+        print(f"[charts] library '{req['title']}': found, {len(found['charts'])} PDF(s)" + ("" if known else " (new)"))
 
     def get(path: str):
         url = path if path.startswith("http") else origin + path
@@ -323,8 +386,12 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
             [CONVERTER, song.get("key"), song.get("arrangement"), sorted((c.get("type"), c.get("name"), str(c.get("data")).split("?")[0]) for c in charts)],
             default=str).encode()).hexdigest()[:16]
         entry = manifest.get(sid, {})
-        entry.update(title=title, key=song.get("key") or None, bpm=str(song.get("bpm") or "") or None,
-                     meter=song.get("meter") or None, arrangement=song.get("arrangement") or None)
+        entry.update(title=title, key=song.get("key") or entry.get("key") or None,
+                     bpm=str(song.get("bpm") or "") or entry.get("bpm") or None,
+                     meter=song.get("meter") or entry.get("meter") or None,
+                     arrangement=song.get("arrangement") or entry.get("arrangement") or None)
+        if song.get("library"):
+            entry["library"] = True
         manifest[sid] = entry
         if entry.get("locked"):
             print(f"[charts] {title}: locked (manually corrected) - kept")

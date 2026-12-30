@@ -67,4 +67,6 @@ python songcharts.py import "Song title" fix.cho  # or drop in a .cho made with 
 python songcharts.py unlock "Song title"          # let the next run convert it again
 ```
 
+Extra library songs (not in a set): list titles in `data/library.json`, e.g. `{"songs": ["Praise", {"title": "Goodness of God", "key": "Ab"}]}`. Each run finds them in Elvanto's Songs area and converts their PDF charts.
+
 Playlists: add `data/playlists/<name>.json` like `{"name": "Christmas", "songs": ["Joy to the World", "Hark the Herald Angels Sing"]}` (song titles; keys optional as `{"title": "...", "key": "G"}`).
