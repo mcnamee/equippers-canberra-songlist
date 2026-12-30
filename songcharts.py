@@ -603,7 +603,12 @@ def inspect(vault: Vault, sid: str, entry: dict) -> None:
         with pdfplumber.open(io.BytesIO(vault.decrypt(json.loads(pdf_path(sid).read_text())))) as pdf:
             if os.environ.get("INSPECT_CHARS"):  # glyphs without text (e.g. a ♯ drawn as a shape)
                 pg = pdf.pages[0]
-                print("curves/rects in chord area:", [(round(o["x0"]), round(o["bottom"]), round(o["x1"] - o["x0"], 1), round(o["bottom"] - o["top"], 1)) for o in (pg.curves + pg.rects) if o["bottom"] < 260][:40])
+                small = [o for o in pg.objects.get("curve", []) + pg.objects.get("line", []) + pg.objects.get("rect", [])
+                         if o["x1"] - o["x0"] < 12 and o["bottom"] - o["top"] < 16 and 170 < o["bottom"] < 215]
+                for o in small[:12]:
+                    print("small glyph:", o["object_type"], round(o["x0"], 1), round(o["x1"], 1), round(o["top"], 1), round(o["bottom"], 1),
+                          "fill" if o.get("fill") else "", "stroke" if o.get("stroke") else "", len(o.get("pts") or []), [(round(x, 1), round(y, 1)) for x, y in (o.get("pts") or [])][:14])
+                print("all small glyphs p1:", len([o for o in pg.objects.get("curve", []) if o["x1"] - o["x0"] < 12 and o["bottom"] - o["top"] < 16]))
                 print("non-ascii chars p1:", sorted({(c["text"], c["fontname"].split("+")[-1][:18]) for c in pg.chars if not c["text"].isascii() or not c["text"].isprintable()})[:20])
             for n, page in enumerate(pdf.pages):
                 print(f"== page {n + 1} ({page.width:.0f}x{page.height:.0f})")
