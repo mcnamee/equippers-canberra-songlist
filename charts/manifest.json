@@ -1,4 +1,18 @@
 {
+ "lib-best-part": {
+  "title": "Best Part",
+  "key": "B",
+  "bpm": null,
+  "meter": null,
+  "arrangement": null,
+  "library": true,
+  "chart": "cho",
+  "pdf": true,
+  "source": "pdf",
+  "warnings": [],
+  "sig": "4a354744083b365d",
+  "updated": "2026-12-30T20:06:23Z"
+ },
  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
   "title": "I Speak Jesus",
   "key": "F",
@@ -56,5 +70,33 @@
   ],
   "sig": "1d74a16726fe478b",
   "updated": "2026-12-30T11:53:17Z"
+ },
+ "6243e7b4-9eb2-4425-9512-caa5a02e83c9": {
+  "title": "Washed",
+  "key": "G",
+  "bpm": null,
+  "meter": null,
+  "arrangement": null,
+  "library": true,
+  "chart": "cho",
+  "pdf": true,
+  "source": "pdf",
+  "warnings": [],
+  "sig": "d8bc6a16471e16ab",
+  "updated": "2026-12-30T20:06:16Z"
+ },
+ "f9194ccd-45e8-4039-8054-9e427f802546": {
+  "title": "Worthy Of It All",
+  "key": "D",
+  "bpm": null,
+  "meter": null,
+  "arrangement": null,
+  "library": true,
+  "chart": "cho",
+  "pdf": true,
+  "source": "pdf",
+  "warnings": [],
+  "sig": "38b152aad2438092",
+  "updated": "2026-12-30T20:06:24Z"
  }
 }
