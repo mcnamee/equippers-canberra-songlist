@@ -1,23 +1,38 @@
 {
- "generated_at": "2026-12-30T11:41:23Z",
+ "generated_at": "2026-12-30T11:47:21Z",
  "songs": {
-  "0fd1fbcd-9890-4b64-b3ed-f61ee349e509": {
-   "title": "Promised Land",
-   "key": "Eb",
-   "chart": null,
-   "pdf": false
+  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
+   "title": "I Speak Jesus",
+   "key": "F",
+   "bpm": "74",
+   "meter": "4/4",
+   "arrangement": "Original Arrangement",
+   "chart": "cho",
+   "pdf": true,
+   "source": "pdf",
+   "warnings": []
   },
   "b6cd6159-4496-449a-9d06-01191ab9395c": {
    "title": "Jesus Be The Name",
    "key": "F",
-   "chart": null,
-   "pdf": false
+   "bpm": "64",
+   "meter": "4/4",
+   "arrangement": "Original Arrangement",
+   "chart": "cho",
+   "pdf": true,
+   "source": "pdf",
+   "warnings": []
   },
-  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
-   "title": "I Speak Jesus",
-   "key": "F",
+  "0fd1fbcd-9890-4b64-b3ed-f61ee349e509": {
+   "title": "Promised Land",
+   "key": "Eb",
+   "bpm": "122",
+   "meter": null,
+   "arrangement": "Original Arrangement",
    "chart": null,
-   "pdf": false
+   "pdf": true,
+   "source": null,
+   "warnings": []
   },
   "t-hark-the-herald-angels-sing": {
    "title": "Hark The Herald Angels Sing",
