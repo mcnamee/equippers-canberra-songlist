@@ -220,6 +220,13 @@ def _log_keys(kind: str, d: dict) -> None:
         _seen_keys.add(sig)
         nested = {k: sorted(v) for k, v in d.items() if isinstance(v, dict)}
         print(f"[fields] {kind} keys: {sorted(d)} nested: {nested}")
+    # TEMP discovery: shape of chart/file entries (names, types and URL hosts only).
+    for coll in ("charts", "files"):
+        for f in d.get(coll) or []:
+            if isinstance(f, dict):
+                hosts = {k: urlparse(v).netloc for k, v in f.items() if isinstance(v, str) and v.startswith("http")}
+                ext = {k: v.rsplit(".", 1)[-1][:5] for k, v in f.items() if k in ("name", "filename") and isinstance(v, str)}
+                print(f"[fields] {kind}.{coll} keys: {sorted(f)} type: {f.get('type')!r} url hosts: {hosts} ext: {ext}")
 
 
 def build(services: list[dict], target: date, name_filter: str | None) -> dict:
