@@ -601,12 +601,19 @@ def inspect(vault: Vault, sid: str, entry: dict) -> None:
         import pdfplumber
         print("---- PDF lines: y, x, size, flags | text (lyrics masked) | chord line?")
         with pdfplumber.open(io.BytesIO(vault.decrypt(json.loads(pdf_path(sid).read_text())))) as pdf:
+            if os.environ.get("INSPECT_CHARS"):  # glyphs without text (e.g. a ♯ drawn as a shape)
+                pg = pdf.pages[0]
+                print("curves/rects in chord area:", [(round(o["x0"]), round(o["bottom"]), round(o["x1"] - o["x0"], 1), round(o["bottom"] - o["top"], 1)) for o in (pg.curves + pg.rects) if o["bottom"] < 260][:40])
+                print("non-ascii chars p1:", sorted({(c["text"], c["fontname"].split("+")[-1][:18]) for c in pg.chars if not c["text"].isascii() or not c["text"].isprintable()})[:20])
             for n, page in enumerate(pdf.pages):
                 print(f"== page {n + 1} ({page.width:.0f}x{page.height:.0f})")
                 for l in skill.to_lines(skill.page_words(page)):
                     fonts = {w["fontname"].split("+")[-1] for w in l["words"]}
                     flags = ("B" if l["bold"] else "") + ("I" if any(re.search("italic|oblique", f, re.I) for f in fonts) else "")
                     words = "  ".join(f"{_mask(w['text'])}@{w['x0']:.0f}" for w in l["words"])
+                    if os.environ.get("INSPECT_CHARS") and flags.startswith("B") and l["bottom"] < 260 and n == 0:
+                        for w in l["words"]:  # chord font only: no lyrics here
+                            print("        chars:", [(c["text"], f"U+{ord(c['text'][0]):04X}" if c["text"] else "", round(c["x0"]), round(c["x1"]), round(c["bottom"], 1), round(c["size"], 1), c["fontname"].split("+")[-1][:18]) for c in w["chars"]])
                     print(f"{l['bottom']:6.1f} {l['x0']:5.0f} {l['size']:4.1f} {flags:2} | {words} | "
                           f"{'CHORDS' if skill.read_tokens(l) else ''}{' SECTION' if skill.SECTION.match(l['text']) else ''}")
 
