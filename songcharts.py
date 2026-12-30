@@ -347,25 +347,24 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
     path = f"/songs/{_slug(title)}/"
     if not open_song(path):
         # The Songs page's own search request (an HTML fragment of result rows).
-        q = " ".join(re.sub(r"[^\w\s]", " ", title).split()[:3])
-        r = page.request.get(origin + "/songs/?load_data=1&set_view=search&keywords=" + quote(q),
-                             headers={"X-Requested-With": "XMLHttpRequest"}, timeout=45_000)
-        frag = r.text() if r.ok else ""
-        if frag.lstrip().startswith(("{", "[")):  # some versions wrap the HTML in JSON
-            with contextlib.suppress(ValueError):
-                d = json.loads(frag)
-                frag = json.dumps(d)
-        frag = frag.replace("\\/", "/").replace('\\"', '"')
-        rows = []
-        for h, inner in re.findall(r'href="(/songs/[^"/?#]+/)"[^>]*>(.*?)</a>', frag, re.S):
-            t = re.sub(r"<[^>]+>", " ", inner)
-            t = " ".join(t.split())
-            if t and (h, t) not in rows:
-                rows.append((h, t))
-        path = next((h for h, t in rows if norm(t.split("\n")[0]) == norm(title)), None)
+        words = re.sub(r"[^\w\s]", "", title).split()
+        tries = [" ".join(words[:3]), max(words, key=len)] if words else []
+        rows, path = [], None
+        for q in dict.fromkeys(tries):
+            r = page.request.get(origin + "/songs/?load_data=1&set_view=search&keywords=" + quote(q),
+                                 headers={"X-Requested-With": "XMLHttpRequest"}, timeout=45_000)
+            frag = (r.text() if r.ok else "").replace("\\/", "/").replace('\\"', '"')
+            for h, inner in re.findall(r'href="(/songs/[^"/?#]+/)"[^>]*>(.*?)</a>', frag, re.S):
+                t = " ".join(re.sub(r"<[^>]+>", " ", inner).split())
+                if t and (h, t) not in rows:
+                    rows.append((h, t))
+            exact = [h for h, t in rows if norm(t) == norm(title)]
+            prefix = [h for h, t in rows if norm(t).startswith(norm(title))]  # e.g. "Title (Live)"
+            path = exact[0] if exact else prefix[0] if len(prefix) == 1 else None
+            if path:
+                break
         if not path or not open_song(path):
-            print(f"[charts] library '{title}': search for {q!r} found {[t for _, t in rows][:6]}"
-                  + ("" if rows else f" (HTTP {r.status}, {len(frag)} bytes, {r.headers.get('content-type', '')[:30]})"))
+            print(f"[charts] library '{title}': searched {tries}, found {[t for _, t in rows][:6]}")
             return None
 
     links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim()])")
