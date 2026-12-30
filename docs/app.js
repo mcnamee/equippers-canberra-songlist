@@ -1,0 +1,407 @@
+/* Bass charts: Sunday sets, playlists and a song library, rendered as number charts.
+   Charts are AES-GCM encrypted (they carry licensed lyrics); the passphrase is entered
+   once per device. Everything is static - GitHub Pages serves it, a service worker
+   keeps it working without signal. */
+(() => {
+  "use strict";
+  const C = window.Chords;
+  const $ = (s, el = document) => el.querySelector(s);
+  const app = $("#app");
+  const E = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const store = {
+    get(k, d = null) { try { const v = localStorage.getItem("bc-" + k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("bc-" + k, v); } catch {} },
+    del(k) { try { localStorage.removeItem("bc-" + k); } catch {} },
+  };
+  const root = document.documentElement;
+  const settings = {
+    full: store.get("full") === "1",
+    letters: store.get("letters") === "1",
+    fs: +store.get("fs", 20),
+    theme: store.get("theme", "dark"),
+    tools: store.get("tools") === "1",
+  };
+  root.dataset.theme = settings.theme;
+
+  let INDEX = null, KEY = null, view = null, wakeLock = null;
+  const songCache = new Map();
+
+  /* ---------------- data ---------------- */
+  async function getJSON(url, fresh) {
+    const r = await fetch(url, fresh ? { cache: "no-cache" } : {});
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    return r.json();
+  }
+  async function loadIndex() {
+    INDEX = await getJSON("data/index.json", true);
+    return INDEX;
+  }
+
+  /* ---------------- crypto ---------------- */
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function deriveKey(pass) {
+    const p = await getJSON("data/crypto.json");
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(p.salt), iterations: p.iterations, hash: "SHA-256" },
+      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    await decrypt(p.check, key); // throws if the passphrase is wrong
+    return key;
+  }
+  async function decrypt(blob, key = KEY) {
+    return crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(blob.iv) }, key, b64(blob.ct));
+  }
+  async function unlock() {
+    if (KEY) return KEY;
+    const saved = store.get("pass");
+    if (saved) { try { return (KEY = await deriveKey(saved)); } catch { store.del("pass"); } }
+    const dlg = $("#unlock"), input = $("#pass"), err = $("#unlock-err");
+    err.hidden = true; input.value = "";
+    return new Promise(resolve => {
+      const done = async () => {
+        if (dlg.returnValue !== "ok") { dlg.removeEventListener("close", done); return resolve(null); }
+        try {
+          KEY = await deriveKey(input.value);
+          store.set("pass", input.value);
+          dlg.removeEventListener("close", done);
+          resolve(KEY);
+        } catch { err.hidden = false; input.value = ""; dlg.showModal(); }
+      };
+      dlg.addEventListener("close", done);
+      dlg.showModal();
+      input.focus();
+    });
+  }
+  async function songData(id) {
+    if (songCache.has(id)) return songCache.get(id);
+    const meta = INDEX.songs[id];
+    if (!meta || !meta.chart) return null;
+    if (!(await unlock())) return { locked: true };
+    const blob = await getJSON(`data/songs/${encodeURIComponent(id)}.json`);
+    const data = JSON.parse(new TextDecoder().decode(await decrypt(blob)));
+    songCache.set(id, data);
+    return data;
+  }
+  async function openPdf(id) {
+    if (!(await unlock())) return;
+    const blob = await getJSON(`data/pdf/${encodeURIComponent(id)}.json`);
+    const url = URL.createObjectURL(new Blob([await decrypt(blob)], { type: "application/pdf" }));
+    window.open(url, "_blank") || (location.href = url);
+  }
+
+  /* ---------------- ChordPro -> HTML (port of chart.py render) ---------------- */
+  const ACC = s => s.replace(/b/g, "♭").replace(/#/g, "♯");
+  const ACCext = s => s.replace(/b(?=\d)/g, "♭").replace(/#/g, "♯");
+  const pretty = t => ACCext(t).replace(/(?<=[A-G])b/g, "♭").replace(/#/g, "♯");
+
+  function chordHtml(t, one, out) {
+    const c = C.chord(t, one, out);
+    const n = c.num, w = s => (n.wrap ? `(${s})` : s);
+    const num = w(ACC(n.deg) + n.m + (n.ext ? `<sup>${E(ACCext(n.ext))}</sup>` : "") + (n.slash ? "/" + ACC(n.slash) : ""));
+    return `<b class="n"><span class="bass">${ACC(c.bass)}</span><span class="full">${num}</span></b>` +
+      `<i class="c"><span class="bass">${E(pretty(c.bassLetter))}</span><span class="full">${E(pretty(c.fullLetter))}</span></i>`;
+  }
+  function tagHtml(t, one, out) {
+    if (t.startsWith("*")) return `<em>${E(t.slice(1))}</em>`;
+    return C.isChord(t) && C.parts(t) ? chordHtml(t, one, out) : `<b class="n">${E(t)}</b>`;
+  }
+  function lyricHtml(line, one, out) {
+    const words = [];
+    let glued = false;
+    for (const w of line.match(/(?:\[[^\]]*\]|[^\s\[])+/g) || []) {
+      let h = "";
+      for (const m of w.matchAll(/((?:\[[^\]]*\])*)([^\[]*)/g)) {
+        const tags = [...m[1].matchAll(/\[([^\]]*)\]/g)].map(x => x[1]), text = m[2];
+        if (!tags.length && !text) continue;
+        const top = tags.length ? `<span class="t">${tags.map(t => `<span>${tagHtml(t, one, out)}</span>`).join("")}</span>` : "";
+        h += `<span class="s">${top}<span class="l">${E(text)}</span></span>`;
+      }
+      const lone = !w.replace(/\[[^\]]*\]/g, "");
+      if (lone && words.length && !glued) words[words.length - 1].push(h); // a held chord wraps with its word
+      else words.push([h]);
+      glued = lone;
+    }
+    const has = line.includes("["), only = has && !line.replace(/\[[^\]]*\]|\s/g, "");
+    return `<p class="ly${has ? "" : " plain"}${only ? " only" : ""}">${words.map(p => `<span class="w">${p.join("")}</span>`).join(" ")}</p>`;
+  }
+  function barsHtml(line, one, out) {
+    const toks = line.match(/\[[^\]]*\]|[|:‖]+|[^\s\[|:‖]+/g) || [];
+    const cells = [];
+    let cur = [], start = "";
+    for (const t of toks) {
+      if (/^[|:‖]+$/.test(t)) {
+        if (cur.length) { cells.push([start, cur, t.startsWith(":")]); cur = []; start = ""; }
+        if (t.endsWith(":")) start = ":";
+      } else cur.push(t);
+    }
+    if (cur.length) cells.push([start, cur, false]);
+    return `<ol class="bars">${cells.map(([s, c, e]) => {
+      const inner = c.map(t => t[0] === "[" ? `<span>${tagHtml(t.slice(1, -1), one, out)}</span>` : `<span class="d">${E(t)}</span>`).join("");
+      const lab = s ? '<span class="vh">Repeat from here</span>' : e ? '<span class="vh">Repeat</span>' : "";
+      return `<li class="bar${s ? " rs" : ""}${e ? " re" : ""}">${lab}${inner}</li>`;
+    }).join("")}</ol>`;
+  }
+  function parseCho(text) {
+    const meta = {}, subs = [], foot = [], secs = [];
+    for (let line of text.split(/\r?\n/)) {
+      line = line.trim();
+      const m = /^\{(\w+):\s*(.*)\}$/.exec(line);
+      if (m) {
+        const k = m[1].toLowerCase(), v = m[2];
+        if (k === "section") secs.push([v, "", []]);
+        else if (k === "comment" && secs.length) secs[secs.length - 1][1] = v;
+        else if (k === "subtitle") subs.push(v);
+        else if (k === "footer") foot.push(v);
+        else meta[k] = v;
+      } else if (line) {
+        if (!secs.length) secs.push(["", "", []]);
+        secs[secs.length - 1][2].push(line);
+      }
+    }
+    return { meta, subs, foot, secs };
+  }
+  const titleCase = s => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+  function renderChart(cho, one, out) {
+    const { secs, subs, foot } = parseCho(cho);
+    const body = secs.map(([name, cue, lines]) => {
+      const h = lines.map(l => ("|:‖".includes(l[0]) ? barsHtml(l, one, out) : lyricHtml(l, one, out))).join("");
+      const t = name ? `<h2 class="sec">${E(titleCase(name))}${cue ? ` <em>${E(cue)}</em>` : ""}</h2>` : "";
+      return `<section>${t}${h}</section>`;
+    }).join("\n");
+    return { body, credits: [...subs, ...foot].map(s => `<p>${E(s)}</p>`).join("") };
+  }
+
+  /* ---------------- routing ---------------- */
+  function today() {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
+  }
+  const fmtDate = d => new Date(d + "T12:00:00").toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const upcoming = () => INDEX.sets.filter(s => s.date >= today()).sort((a, b) => a.date.localeCompare(b.date))[0] || INDEX.sets[0];
+
+  /* A context is an ordered list of songs: a service in a set, or a playlist. */
+  function context(parts) {
+    if (parts[0] === "set") {
+      const set = INDEX.sets.find(s => s.date === parts[1]);
+      const svc = set && set.services[+parts[2] || 0];
+      if (!svc) return null;
+      return { kind: "set", base: `#/set/${set.date}/${+parts[2] || 0}`, title: svc.name, sub: fmtDate(set.date), songs: svc.songs, back: "#/" };
+    }
+    if (parts[0] === "pl") {
+      const pl = INDEX.playlists.find(p => p.slug === parts[1]);
+      if (!pl) return null;
+      return { kind: "pl", base: `#/pl/${pl.slug}`, title: pl.name, sub: "Playlist", songs: pl.songs, back: "#/" };
+    }
+    return null;
+  }
+
+  async function route() {
+    releaseWake();
+    const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    try {
+      if (!INDEX) await loadIndex();
+    } catch (e) {
+      app.innerHTML = `<div class="wrap"><h1>Bass charts</h1><p class="err">Couldn't load the song index (${E(e.message)}).</p></div>`;
+      return;
+    }
+    if (parts[0] === "song" && parts[1]) {
+      const meta = INDEX.songs[parts[1]] || { title: "Unknown song" };
+      return showSong({ kind: "song", base: null, title: "Library", songs: [{ id: parts[1], title: meta.title, key: meta.key }], back: "#/library" }, 0);
+    }
+    if ((parts[0] === "set" && parts.length >= 4) || (parts[0] === "pl" && parts.length >= 3)) {
+      const ctx = context(parts);
+      if (ctx) return showSong(ctx, +parts[parts[0] === "set" ? 3 : 2] || 0);
+    }
+    if (parts[0] === "set" || parts[0] === "pl") {
+      const ctx = context(parts);
+      if (ctx) return showList(ctx);
+    }
+    if (parts[0] === "library") return showLibrary();
+    showHome();
+  }
+
+  /* ---------------- views ---------------- */
+  function songRows(ctx) {
+    return `<ol class="songs">${ctx.songs.map((s, i) => {
+      const m = INDEX.songs[s.id] || {};
+      const flag = m.chart ? "" : ` <span class="none">${m.pdf ? "PDF only" : "no chart"}</span>`;
+      return `<li><a href="${ctx.base}/${i}">${E(s.title)}${flag}<span class="k">${E(s.key || m.key || "")}${m.bpm ? ` · ${E(m.bpm)}` : ""}</span></a></li>`;
+    }).join("")}</ol>`;
+  }
+  function setCard(set, big) {
+    const svcs = set.services.filter(s => s.songs.length);
+    if (!svcs.length) return `<div class="card"><h2>${E(fmtDate(set.date))}</h2><p class="when">No songs in Elvanto yet.</p></div>`;
+    return svcs.map(svc => {
+      const i = set.services.indexOf(svc), ctx = { base: `#/set/${set.date}/${i}`, songs: svc.songs };
+      return `<div class="card"><h2>${E(svc.name)}</h2><p class="when">${E(fmtDate(set.date))}${svc.start_time ? " · " + E(svc.start_time) : ""}</p>
+        ${songRows(ctx)}${big ? `<a class="btn primary start" href="${ctx.base}/0">Start set</a>` : ""}</div>`;
+    }).join("");
+  }
+  function showHome() {
+    view = null;
+    const up = upcoming();
+    const past = INDEX.sets.filter(s => s !== up && s.services.some(v => v.songs.length));
+    app.innerHTML = `<div class="wrap home">
+      <h1>Bass charts</h1><p class="sub">Equippers Canberra</p>
+      ${up ? setCard(up, true) : `<p class="sub">No sets yet.</p>`}
+      ${INDEX.playlists.length ? `<h3>Playlists</h3><ul class="list">${INDEX.playlists.map(p => `<li><a href="#/pl/${E(p.slug)}">${E(p.name)}<span class="k">${p.songs.length} songs</span></a></li>`).join("")}</ul>` : ""}
+      ${past.length ? `<h3>Past sets</h3><ul class="list">${past.map(s => `<li><a href="#/set/${s.date}/0">${E(fmtDate(s.date))}<span class="k">${s.services.reduce((n, v) => n + v.songs.length, 0)} songs</span></a></li>`).join("")}</ul>` : ""}
+      <h3>Library</h3><ul class="list"><li><a href="#/library">All songs<span class="k">${Object.keys(INDEX.songs).length}</span></a></li></ul>
+      <p class="foot">Updated ${E(new Date(INDEX.generated_at).toLocaleString("en-AU"))}.
+        <button id="forget">${store.get("pass") ? "Forget passphrase" : "Passphrase not saved"}</button></p>
+    </div>`;
+    $("#forget").onclick = () => { store.del("pass"); KEY = null; songCache.clear(); toast("Passphrase forgotten on this device"); showHome(); };
+    if (up) prefetch(up.services.flatMap(s => s.songs));
+  }
+  function showList(ctx) {
+    view = null;
+    app.innerHTML = `<div class="wrap home"><p><a href="#/">‹ Home</a></p><h1>${E(ctx.title)}</h1><p class="sub">${E(ctx.sub)}</p>
+      <div class="card">${songRows(ctx)}<a class="btn primary start" href="${ctx.base}/0">Start</a></div></div>`;
+    prefetch(ctx.songs);
+  }
+  function showLibrary() {
+    view = null;
+    const songs = Object.entries(INDEX.songs).sort((a, b) => a[1].title.localeCompare(b[1].title));
+    app.innerHTML = `<div class="wrap home"><p><a href="#/">‹ Home</a></p><h1>Library</h1>
+      <input class="search" type="search" placeholder="Search songs" aria-label="Search songs">
+      <ul class="list" id="lib">${songs.map(([id, s]) => `<li data-t="${E(s.title.toLowerCase())}"><a href="#/song/${encodeURIComponent(id)}">${E(s.title)}<span class="k">${E(s.key || "")}${s.chart ? "" : s.pdf ? " · PDF" : " · no chart"}</span></a></li>`).join("")}</ul></div>`;
+    $(".search").oninput = e => {
+      const q = e.target.value.toLowerCase().trim();
+      for (const li of $("#lib").children) li.hidden = q && !li.dataset.t.includes(q);
+    };
+  }
+
+  async function showSong(ctx, pos) {
+    pos = Math.max(0, Math.min(pos, ctx.songs.length - 1));
+    const entry = ctx.songs[pos], meta = INDEX.songs[entry.id] || { title: entry.title };
+    view = { ctx, pos };
+    const prev = ctx.songs[pos - 1], next = ctx.songs[pos + 1];
+    const navBtn = (s, dir) => s
+      ? `<button class="${dir}" data-go="${dir === "next" ? pos + 1 : pos - 1}"><span>${dir === "prev" ? "‹ " : ""}${E(s.title)}${dir === "next" ? " ›" : ""}<small>${dir === "prev" ? "Previous" : "Next"}${s.key ? " · " + E(s.key) : ""}</small></span></button>`
+      : `<button class="${dir}" disabled><span>${dir === "prev" ? "Start of set" : "End of set"}</span></button>`;
+    app.innerHTML = `<div class="song">
+      <div class="top"><div class="row1">
+        <button id="back" aria-label="Back" class="backbtn">‹</button>
+        <h1>${E(meta.title || entry.title)}</h1>
+        ${ctx.songs.length > 1 ? `<span class="pos">${pos + 1}/${ctx.songs.length}</span>` : ""}
+        <button id="tools-btn" aria-label="Display options" aria-pressed="${settings.tools}">Aa</button>
+      </div>
+      <div class="facts" id="facts"></div>
+      <ol class="steps" id="steps" aria-label="Notes for each number in this key"></ol>
+      <div class="tools" id="tools" ${settings.tools ? "" : "hidden"}>
+        <button id="full" aria-pressed="${settings.full}">Full chords</button>
+        <button id="letters" aria-pressed="${settings.letters}">Letters</button>
+        <button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Bigger text">A+</button>
+        <button id="theme">${settings.theme === "dark" ? "Light" : "Dark"}</button>
+        ${meta.pdf ? `<button id="pdf">Original PDF</button>` : ""}
+      </div></div>
+      <div id="chart"><p class="nochart">Loading…</p></div>
+      ${ctx.songs.length > 1 ? `<nav class="nav">${navBtn(prev, "prev")}${navBtn(next, "next")}</nav>` : ""}
+    </div>`;
+    applySettings();
+    scrollTo(0, 0);
+    $("#back").onclick = () => (location.hash = ctx.back);
+    $("#tools-btn").onclick = e => { settings.tools = !settings.tools; store.set("tools", settings.tools ? 1 : 0); $("#tools").hidden = !settings.tools; e.currentTarget.setAttribute("aria-pressed", settings.tools); };
+    $("#full").onclick = () => { settings.full = !settings.full; store.set("full", settings.full ? 1 : 0); applySettings(); };
+    $("#letters").onclick = () => { settings.letters = !settings.letters; store.set("letters", settings.letters ? 1 : 0); applySettings(); };
+    $("#smaller").onclick = () => { settings.fs = Math.max(14, settings.fs - 2); store.set("fs", settings.fs); applySettings(); };
+    $("#bigger").onclick = () => { settings.fs = Math.min(34, settings.fs + 2); store.set("fs", settings.fs); applySettings(); };
+    $("#theme").onclick = e => { settings.theme = settings.theme === "dark" ? "light" : "dark"; store.set("theme", settings.theme); root.dataset.theme = settings.theme; e.currentTarget.textContent = settings.theme === "dark" ? "Light" : "Dark"; };
+    if ($("#pdf")) $("#pdf").onclick = () => openPdf(entry.id).catch(e => toast(e.message));
+    for (const b of app.querySelectorAll(".nav [data-go]")) b.onclick = () => go(+b.dataset.go);
+    requestWake();
+
+    // Key for numbering comes from the chart; letters and the scale strip use the key the band plays in.
+    const playKey = entry.key || meta.key;
+    const facts = [];
+    let data;
+    try { data = await songData(entry.id); } catch (e) { data = { error: e.message }; }
+    if (view?.ctx !== ctx || view.pos !== pos) return; // navigated away meanwhile
+    const chartKey = data?.cho ? parseCho(data.cho).meta.key : null;
+    const one = C.tonic(chartKey || playKey || "C"), out = C.tonic(playKey || chartKey || "C");
+    const pk = C.parseKey(playKey || chartKey || "");
+    if (pk) facts.push(`Key of ${pretty(pk.root)}${pk.minor ? " minor" : ""}`);
+    if (meta.bpm) facts.push(`${E(meta.bpm)} bpm`);
+    if (meta.meter) facts.push(E(meta.meter));
+    if (chartKey && playKey && C.tonic(chartKey) !== C.tonic(playKey)) facts.push(`<span class="warn">chart written in ${E(pretty(chartKey))}</span>`);
+    $("#facts").innerHTML = facts.map(f => `<span>${f}</span>`).join("");
+    $("#steps").innerHTML = pk ? [1, 2, 3, 4, 5, 6, 7].map(i => `<li><b>${i}</b>${E(pretty(C.spell(String(i), out)))}</li>`).join("") : "";
+    pk || ($("#steps").hidden = true);
+
+    const box = $("#chart");
+    if (data?.locked) box.innerHTML = `<p class="nochart">Charts are locked. <button id="unl" class="primary">Unlock</button></p>`, ($("#unl").onclick = () => showSong(ctx, pos));
+    else if (data?.error) box.innerHTML = `<p class="nochart">Couldn't load this chart (${E(data.error)}).</p>`;
+    else if (!data?.cho) box.innerHTML = `<p class="nochart">No number chart for this song yet.${meta.pdf ? ` <button id="pdf2" class="primary">Open the PDF</button>` : ""}</p>`;
+    else {
+      const { body, credits } = renderChart(data.cho, one, out);
+      const notes = (meta.warnings || []).length
+        ? `<details class="note"><summary>Converted automatically from ${E(meta.source === "pdf" ? "the PDF" : "Elvanto's ChordPro")} - check it against the original</summary><ul>${meta.warnings.map(w => `<li>${E(w)}</li>`).join("")}</ul></details>` : "";
+      box.innerHTML = `${notes}<main class="chart">${body}</main><footer class="credits">${credits}</footer>`;
+    }
+    if ($("#pdf2")) $("#pdf2").onclick = () => openPdf(entry.id).catch(e => toast(e.message));
+    prefetch(ctx.songs.slice(pos + 1, pos + 3));
+  }
+
+  function applySettings() {
+    root.classList.toggle("full", settings.full);
+    root.classList.toggle("bass", !settings.full);
+    root.classList.toggle("letters", settings.letters);
+    root.style.setProperty("--fs", settings.fs + "px");
+    const f = $("#full"), l = $("#letters");
+    if (f) f.setAttribute("aria-pressed", settings.full);
+    if (l) l.setAttribute("aria-pressed", settings.letters);
+    if ($("#smaller")) { $("#smaller").disabled = settings.fs <= 14; $("#bigger").disabled = settings.fs >= 34; }
+  }
+
+  function go(pos) {
+    if (!view || !view.ctx.base) return;
+    if (pos < 0 || pos >= view.ctx.songs.length) return;
+    location.hash = `${view.ctx.base}/${pos}`;
+  }
+
+  /* ---------------- stage controls ---------------- */
+  // Bluetooth page turners send arrows or Page Up/Down. Down pages through the chart, then on to the next song.
+  addEventListener("keydown", e => {
+    if (!view || e.target.closest("input,dialog") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const head = ($(".top")?.offsetHeight || 0), step = innerHeight - head - (($(".nav")?.offsetHeight) || 0) - 40;
+    const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 4, atTop = scrollY <= 2;
+    const k = e.key;
+    if (k === "ArrowRight" || k === "n") { e.preventDefault(); go(view.pos + 1); }
+    else if (k === "ArrowLeft" || k === "p") { e.preventDefault(); go(view.pos - 1); }
+    else if (k === "PageDown" || k === "ArrowDown" || k === " ") { e.preventDefault(); atEnd ? go(view.pos + 1) : scrollBy({ top: step, behavior: "smooth" }); }
+    else if (k === "PageUp" || k === "ArrowUp") { e.preventDefault(); atTop ? go(view.pos - 1) : scrollBy({ top: -step, behavior: "smooth" }); }
+    else if (k === "Escape") location.hash = view.ctx.back;
+  });
+  // Horizontal swipe changes song.
+  let touch = null;
+  addEventListener("touchstart", e => { if (view && e.touches.length === 1) touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }; }, { passive: true });
+  addEventListener("touchend", e => {
+    if (!touch || !view) return;
+    const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && Date.now() - touch.t < 600) go(view.pos + (dx < 0 ? 1 : -1));
+    touch = null;
+  }, { passive: true });
+
+  // Keep the screen on while a chart is open.
+  async function requestWake() {
+    try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => (wakeLock = null)); } } catch {}
+  }
+  function releaseWake() { try { wakeLock?.release(); } catch {} wakeLock = null; }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && view) requestWake(); });
+
+  /* Warm the cache (and the service worker's offline copy) for songs about to be played. */
+  function prefetch(songs) {
+    for (const s of songs) {
+      const m = INDEX.songs[s.id];
+      if (m?.chart) fetch(`data/songs/${encodeURIComponent(s.id)}.json`).catch(() => {});
+    }
+  }
+
+  function toast(msg) {
+    const t = document.createElement("div");
+    t.className = "toast"; t.textContent = msg; document.body.append(t);
+    setTimeout(() => t.remove(), 2600);
+  }
+
+  addEventListener("hashchange", route);
+  route();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();

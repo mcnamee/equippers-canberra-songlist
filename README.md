@@ -44,3 +44,27 @@ python discover.py
 Logs in headed, visits the services pages, flags links that mention the upcoming Sunday and opens them. Every page is screenshotted and saved as HTML, and every XHR/fetch response is saved, to `./debug/` (gitignored - it contains personal data, never commit or share it publicly). `debug/net_index.jsonl` lists each request (form-post values redacted).
 
 After the automated pass it drops into manual mode: click through to the service's song list in the browser and press Enter at the terminal to snapshot each page; `q` to finish.
+
+## Bass chart app (`docs/`)
+
+A phone/tablet web app for playing along live: each Sunday's set, playlists and a song library, shown as bass number charts (Nashville numbers) using the same rules as the chord-chart-to-numbers skill.
+
+- **Live controls:** big Previous/Next buttons, swipe left/right between songs, Bluetooth page turner support (Down/Page Down scrolls, then moves to the next song; Left/Right change song), screen kept awake, dark stage theme, A−/A+ text size, Full chords and Letters toggles.
+- **Keys:** numbers come from the chart; the key strip and letters use the key the band plays in (from Elvanto), so a chart written in G still reads correctly when the set is in A.
+- **Offline:** a service worker keeps the app and charts working without signal. Add it to your home screen.
+- **Encrypted:** charts include licensed lyrics, so they're stored AES-GCM encrypted (`docs/data/songs/`, `docs/data/pdf/`). The app asks for the passphrase once per device. Titles, keys and sets (`docs/data/index.json`) are plain.
+
+How charts get made (in the same scheduled run, via `songcharts.py`): for each song in upcoming services, Elvanto's **ChordPro** export is used when it has chords; otherwise the arrangement's **PDF chart** is read with the skill's extractor (`charts/chart.py`, copied unchanged from the skill). The PDF is also kept so the app can open the original. Unchanged songs are skipped; `charts/manifest.json` tracks sources and any warnings.
+
+Setup: add a repo secret `CHARTS_PASSPHRASE`, and turn on GitHub Pages (Settings, Pages, deploy from branch `main`, folder `/docs`).
+
+Fixing a chart (set `CHARTS_PASSPHRASE` in `.env`):
+
+```bash
+python songcharts.py list
+python songcharts.py edit "Song title"            # edit the ChordPro, saved encrypted and locked
+python songcharts.py import "Song title" fix.cho  # or drop in a .cho made with the skill
+python songcharts.py unlock "Song title"          # let the next run convert it again
+```
+
+Playlists: add `data/playlists/<name>.json` like `{"name": "Christmas", "songs": ["Joy to the World", "Hark the Herald Angels Sing"]}` (song titles; keys optional as `{"title": "...", "key": "G"}`).

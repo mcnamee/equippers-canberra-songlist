@@ -190,6 +190,9 @@ def song_fields(item: dict, song: dict) -> dict:
                or pick(arr, "key", "key_name", "key_starting") or pick(item, "key", "key_name"),
         "arrangement": pick(song, "arrangement_name", "arrangement") or pick(arr, "name", "title")
                        or pick(item, "arrangement_name", "arrangement"),
+        "id": pick(song, "id"),
+        "bpm": pick(song, "bpm"),
+        "time_signature": pick(song, "meter"),
     }
 
 
@@ -220,13 +223,6 @@ def _log_keys(kind: str, d: dict) -> None:
         _seen_keys.add(sig)
         nested = {k: sorted(v) for k, v in d.items() if isinstance(v, dict)}
         print(f"[fields] {kind} keys: {sorted(d)} nested: {nested}")
-    # TEMP discovery: shape of chart/file entries (values masked).
-    mask = lambda v: re.sub(r"[A-Za-z0-9_-]{6,}", "*", v)[:80] if isinstance(v, str) else type(v).__name__
-    for coll in ("charts", "files"):
-        for f in d.get(coll) or []:
-            if isinstance(f, dict):
-                print(f"[fields] {kind}.{coll} type={f.get('type')!r} name={f.get('name')!r} data={mask(f.get('data'))!r} "
-                      f"download={mask(f.get('download'))!r} data_len={len(str(f.get('data') or ''))}")
 
 
 def build(services: list[dict], target: date, name_filter: str | None) -> dict:
@@ -270,10 +266,26 @@ def write_if_changed(path: Path, result: dict) -> bool:
     return True
 
 
+def sync_charts(page: Page, origin: str, services: list[dict]) -> None:
+    """Update the bass chart app's encrypted charts. Never fails the set list run."""
+    passphrase = os.environ.get("CHARTS_PASSPHRASE", "")
+    if not passphrase:
+        print("[charts] CHARTS_PASSPHRASE not set - charts not updated")
+        return
+    try:
+        import songcharts
+        songcharts.sync(page, origin, services, passphrase, force=os.environ.get("FORCE_CHARTS") == "1")
+    except BaseException as e:  # includes SystemExit from a passphrase mismatch
+        if isinstance(e, KeyboardInterrupt):
+            raise
+        print(f"::warning::Charts not updated: {type(e).__name__}: {str(e).splitlines()[0][:150] if str(e) else ''}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", help="service date YYYY-MM-DD (default: upcoming Sunday, Sydney time)")
     ap.add_argument("--headed", action="store_true", help="show the browser")
+    ap.add_argument("--no-charts", action="store_true", help="skip the bass chart sync")
     ap.add_argument("--debug", action="store_true", help="save screenshots/HTML to ./debug/ on failure points")
     args = ap.parse_args()
 
@@ -320,6 +332,8 @@ def main() -> int:
             if args.debug:
                 DEBUG.mkdir(exist_ok=True)
                 (DEBUG / "services.json").write_text(json.dumps(services, indent=1))
+            if not args.no_charts:
+                sync_charts(page, origin, services)
             browser.close()
         result = build(services, target, name_filter)
     except SetlistError as e:
@@ -336,6 +350,11 @@ def main() -> int:
     if write_if_changed(DATA / "history" / f"{target}.json", result):
         written.append(f"data/history/{target}.json")
     print(f"Status: {result['status']}. Updated: {', '.join(written) or 'nothing (unchanged)'}.")
+    try:
+        import songcharts
+        songcharts.build_index()
+    except Exception as e:
+        print(f"::warning::Couldn't rebuild the chart app index ({type(e).__name__}: {e})")
     return 0
 
 

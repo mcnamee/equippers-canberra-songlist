@@ -13,6 +13,10 @@ on:
         description: "Service date YYYY-MM-DD (blank = upcoming Sunday)"
         required: false
         default: ""
+      force_charts:
+        description: "Re-convert every chart (ignores the cache; manually fixed charts stay locked)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -56,12 +60,14 @@ jobs:
           ELVANTO_USERNAME: ${{ secrets.ELVANTO_USERNAME }}
           ELVANTO_PASSWORD: ${{ secrets.ELVANTO_PASSWORD }}
           SERVICE_NAME_FILTER: ${{ vars.SERVICE_NAME_FILTER }}
+          CHARTS_PASSPHRASE: ${{ secrets.CHARTS_PASSPHRASE }}
+          FORCE_CHARTS: ${{ inputs.force_charts && '1' || '' }}
           INPUT_DATE: ${{ inputs.date }}
         run: python setlist.py ${INPUT_DATE:+--date "$INPUT_DATE"}
 
       - name: Commit if changed
         run: |
-          git add data
+          git add data docs charts
           if git diff --cached --quiet; then
             echo "No changes."
             exit 0

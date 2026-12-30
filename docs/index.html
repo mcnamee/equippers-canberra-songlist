@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bass charts</title>
+<meta name="theme-color" content="#0b0d14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bass charts">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+
+<dialog id="unlock">
+  <form method="dialog" id="unlock-form">
+    <h2>Unlock charts</h2>
+    <p>The charts include licensed lyrics, so they're encrypted. Enter the passphrase once on this device.</p>
+    <input id="pass" type="password" autocomplete="current-password" aria-label="Passphrase" required>
+    <p id="unlock-err" class="err" hidden>That passphrase didn't work.</p>
+    <div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Unlock</button></div>
+  </form>
+</dialog>
+
+<script src="chords.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

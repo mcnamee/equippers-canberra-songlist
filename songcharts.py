@@ -1,0 +1,423 @@
+"""Number charts for the bass chart web app (docs/).
+
+During each Elvanto run, `sync()` fetches every upcoming song's chart, turns it into the
+ChordPro text the chord-chart-to-numbers skill uses, and stores it AES-GCM encrypted under
+docs/data/ (the charts carry licensed lyrics and this repo is public). Sources, best first:
+
+  1. Elvanto's ChordPro export of the arrangement - chords are already on their syllables.
+  2. The arrangement's PDF chart, read with the skill's own extractor (charts/chart.py).
+
+The preferred PDF is also stored, encrypted, so the app can open the original.
+`build_index()` writes docs/data/index.json (titles, keys, sets, playlists - no lyrics).
+
+Local commands (passphrase from CHARTS_PASSPHRASE or .env):
+
+    python songcharts.py list                  # songs, sources, warnings
+    python songcharts.py show  "Song title"    # print a chart's ChordPro
+    python songcharts.py edit  "Song title"    # fix it in $EDITOR; locks it against re-conversion
+    python songcharts.py import "Song title" fixed.cho   # replace with a corrected .cho (e.g. from the skill)
+    python songcharts.py unlock "Song title"   # let the next run convert it again
+    python songcharts.py build                 # rebuild docs/data/index.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "docs" / "data"
+MANIFEST = ROOT / "charts" / "manifest.json"
+HISTORY = ROOT / "data" / "history"
+PLAYLISTS = ROOT / "data" / "playlists"
+ITERATIONS = 310_000
+CHECK = b"equippers-bass-charts"
+
+sys.path.insert(0, str(ROOT / "charts"))
+import chart as skill  # noqa: E402  the chord-chart-to-numbers skill's script, unchanged
+
+
+# ------------------------------------------------------------------ crypto
+
+def _b64(b: bytes) -> str:
+    return base64.b64encode(b).decode()
+
+
+class Vault:
+    """PBKDF2-SHA256 -> AES-256-GCM, matching the browser's WebCrypto code in docs/app.js."""
+
+    def __init__(self, passphrase: str, create: bool = False):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+        path = OUT / "crypto.json"
+        if path.exists():
+            params = json.loads(path.read_text())
+        elif create:
+            params = {"v": 1, "salt": _b64(os.urandom(16)), "iterations": ITERATIONS}
+        else:
+            raise SystemExit("docs/data/crypto.json is missing - no charts have been encrypted yet")
+        kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=base64.b64decode(params["salt"]),
+                         iterations=params["iterations"])
+        self.aes = AESGCM(kdf.derive(passphrase.encode()))
+        if "check" in params:
+            try:
+                assert self.decrypt(params["check"]) == CHECK
+            except Exception:
+                raise SystemExit("CHARTS_PASSPHRASE doesn't match the one the charts were encrypted with")
+        else:
+            params["check"] = self.encrypt(CHECK)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(params, indent=1) + "\n")
+
+    def encrypt(self, data: bytes) -> dict:
+        iv = os.urandom(12)
+        return {"iv": _b64(iv), "ct": _b64(self.aes.encrypt(iv, data, None))}
+
+    def decrypt(self, blob: dict) -> bytes:
+        return self.aes.decrypt(base64.b64decode(blob["iv"]), base64.b64decode(blob["ct"]), None)
+
+
+def _write_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=1, ensure_ascii=False) + "\n")
+
+
+def load_manifest() -> dict:
+    return json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
+
+
+def save_manifest(m: dict) -> None:
+    _write_json(MANIFEST, dict(sorted(m.items(), key=lambda kv: kv[1].get("title", "").lower())))
+
+
+def song_path(sid: str) -> Path:
+    return OUT / "songs" / f"{sid}.json"
+
+
+def pdf_path(sid: str) -> Path:
+    return OUT / "pdf" / f"{sid}.json"
+
+
+def save_cho(vault: Vault, sid: str, cho: str) -> None:
+    _write_json(song_path(sid), vault.encrypt(json.dumps({"cho": cho}, ensure_ascii=False).encode()))
+
+
+def load_cho(vault: Vault, sid: str) -> str:
+    return json.loads(vault.decrypt(json.loads(song_path(sid).read_text())))["cho"]
+
+
+# ------------------------------------------------------- ChordPro handling
+
+SECTION_DIR = re.compile(r"^(?:start_of_|so)(\w+)$")
+SHORT = {"c": "comment", "ci": "comment", "cb": "comment", "comment_italic": "comment", "comment_box": "comment",
+         "highlight": "comment", "t": "title", "st": "subtitle", "sov": "start_of_verse", "soc": "start_of_chorus",
+         "sob": "start_of_bridge", "sot": "start_of_tab", "sog": "start_of_grid", "eov": "end", "eoc": "end",
+         "eob": "end", "eot": "end", "eog": "end"}
+
+
+def chord_count(cho: str) -> int:
+    return sum(skill.is_chord(c) for c in re.findall(r"\[([^*\]][^\]]*)\]", cho))
+
+
+def normalise_chordpro(text: str, fallback_key: str | None) -> tuple[str, list[str], dict]:
+    """Elvanto's ChordPro export -> the skill's .cho dialect ({section: ..}, {comment: ..}, [*notes])."""
+    out, foot, warnings, seen = [], [], [], {}
+    meta: dict[str, str] = {}
+    in_section = False
+    for raw in text.replace("\r\n", "\n").split("\n"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            if out and out[-1] != "":
+                out.append("")
+            continue
+        m = re.match(r"^\{\s*([\w-]+)\s*(?::\s*(.*?))?\s*\}$", line)
+        if m:
+            name, val = m[1].lower(), (m[2] or "").strip()
+            name = SHORT.get(name, name)
+            seen[name] = seen.get(name, 0) + 1
+            if name in ("title", "key", "tempo", "time"):
+                meta.setdefault(name, val)
+            elif name in ("subtitle", "artist", "composer", "lyricist", "album"):
+                if val:
+                    out.append(f"{{subtitle: {val}}}")
+            elif name in ("copyright", "ccli", "footer", "ccli_license"):
+                if val:
+                    foot.append(f"CCLI {val}" if name == "ccli" and val.isdigit() else val)
+            elif name == "comment":
+                if skill.SECTION.match(val):
+                    out += ["", f"{{section: {val.rstrip(':')}}}"]; in_section = True
+                elif in_section and out and out[-1].startswith("{section"):
+                    out.append(f"{{comment: {val}}}")
+                else:
+                    out.append(f"[*{val}]")
+            elif (s := SECTION_DIR.match(name)) or name == "chorus":
+                kind = "chorus" if name == "chorus" else s[1]
+                if kind in ("tab", "grid", "abc", "ly", "svg", "textblock"):
+                    continue
+                out += ["", f"{{section: {val or kind.replace('_', ' ').title()}}}"]; in_section = True
+                if name == "chorus":
+                    out.append("{comment: repeat}")
+            continue  # end_of_*, capo, new_page and other layout directives
+        # A bare heading line: "Verse 1", "CHORUS:", "[Bridge]"
+        bare = re.sub(r"^\[(.*)\]$", r"\1", line).strip().rstrip(":")
+        if skill.SECTION.match(bare) and not skill.is_chord(bare):
+            out += ["", f"{{section: {bare}}}"]; in_section = True
+            continue
+        out.append(line)
+
+    key = meta.get("key") or fallback_key
+    if not meta.get("key"):
+        warnings.append(f"no key in Elvanto's ChordPro - assumed the arrangement key ({key})" if key else "no key found")
+    head = [f"{{title: {meta.get('title', '')}}}"] if meta.get("title") else []
+    head += [f"{{key: {key}}}"] if key else []
+    head += [f"{{tempo: {meta['tempo']}}}"] if meta.get("tempo") else []
+    head += [f"{{time: {meta['time']}}}"] if meta.get("time") else []
+    body = "\n".join(out).strip()
+    body = re.sub(r"\n{3,}", "\n\n", body)
+    cho = "\n".join(head) + "\n\n" + body + "\n" + ("\n" + "\n".join(f"{{footer: {f}}}" for f in foot) + "\n" if foot else "")
+    return cho, warnings, seen
+
+
+def extract_pdf(pdf: bytes) -> tuple[str | None, list[str]]:
+    """Run the skill's extractor on a PDF; returns (.cho text, warnings)."""
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "chart.pdf", Path(d) / "song.cho"
+        src.write_bytes(pdf)
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                skill.extract(SimpleNamespace(input=str(src), output=str(dst), columns="auto"))
+        except SystemExit as e:
+            return None, [str(e)]
+        warnings = [l[len("WARNING: "):] for l in buf.getvalue().splitlines() if l.startswith("WARNING:")]
+        return (dst.read_text(encoding="utf-8") if dst.exists() else None), warnings
+
+
+def _ensure_key(cho: str, key: str | None) -> str:
+    if re.search(r"^\{key:", cho, re.M) or not key:
+        return cho
+    m = re.search(r"^\{title:.*\}$", cho, re.M)
+    at = m.end() if m else 0
+    return cho[:at] + ("\n" if at else "") + f"{{key: {key}}}" + ("" if at else "\n") + cho[at:]
+
+
+KEYNAME = re.compile(r"^\s*([A-G](?:#|b)?m?)\s*$")
+
+
+def _pick_pdf(charts: list[dict], key: str | None) -> tuple[dict | None, dict | None]:
+    """(chart to convert, chart to show) among the arrangement's uploaded PDFs."""
+    pdfs = [c for c in charts if c.get("type") == "chart" and str(c.get("data", "")).lower().split("?")[0].endswith(".pdf")]
+    nash = [c for c in pdfs if re.search(r"nashville|number", c.get("name", ""), re.I)]
+    rest = [c for c in pdfs if c not in nash and not re.search(r"lyric|vocal|lead sheet|melody", c.get("name", ""), re.I)]
+    rank = lambda c: (0 if key and c.get("name", "").strip().lower() == key.lower() else
+                      1 if re.search(r"chord", c.get("name", ""), re.I) else 2)
+    convert = min(rest, key=rank) if rest else None
+    return convert, (nash[0] if nash else convert)
+
+
+def _clean_err(e: Exception) -> str:
+    msg = str(e).splitlines()[0] if str(e) else ""
+    msg = re.sub(r"https?://\S+|/[\w/.-]*\?\S*", "<url>", msg)[:120]  # no tokens or URLs in public logs
+    return f"{type(e).__name__}: {msg}"
+
+
+# ------------------------------------------------------------------- sync
+
+def sync(page, origin: str, services: list[dict], passphrase: str, force: bool = False) -> None:
+    """Fetch and convert charts for every song in the upcoming services."""
+    vault = Vault(passphrase, create=True)
+    manifest = load_manifest()
+    songs: dict[str, dict] = {}
+    for svc in services:
+        for item in ((svc.get("plan") or {}).get("items")) or []:
+            song = item.get("song") if isinstance(item, dict) and item.get("type") == "song" else None
+            if isinstance(song, dict) and song.get("id") and song.get("title"):
+                songs.setdefault(str(song["id"]), song)
+    print(f"[charts] {len(songs)} song(s) in upcoming services")
+
+    def get(path: str):
+        url = path if path.startswith("http") else origin + path
+        r = page.request.get(url, timeout=45_000)
+        if not r.ok:
+            raise RuntimeError(f"HTTP {r.status}")
+        return r
+
+    for sid, song in songs.items():
+        title = str(song.get("title")).strip()
+        charts = [c for c in song.get("charts") or [] if isinstance(c, dict)]
+        sig = hashlib.sha256(json.dumps(
+            [song.get("key"), song.get("arrangement"), sorted((c.get("type"), c.get("name"), str(c.get("data")).split("?")[0]) for c in charts)],
+            default=str).encode()).hexdigest()[:16]
+        entry = manifest.get(sid, {})
+        entry.update(title=title, key=song.get("key") or None, bpm=str(song.get("bpm") or "") or None,
+                     meter=song.get("meter") or None, arrangement=song.get("arrangement") or None)
+        manifest[sid] = entry
+        if entry.get("locked"):
+            print(f"[charts] {title}: locked (manually corrected) - kept")
+            continue
+        if not force and entry.get("sig") == sig and (song_path(sid).exists() or not entry.get("chart")):
+            continue
+
+        cho, source, warnings, stored_pdf = None, None, [], False
+        try:
+            cp = next((c for c in charts if re.search(r"chord ?pro", c.get("name", ""), re.I)), None)
+            if cp and cp.get("data"):
+                text = get(cp["data"]).text()
+                if re.match(r"\s*<(!doctype|html)", text, re.I):
+                    warnings.append("Elvanto's ChordPro link returned a web page, not ChordPro")
+                else:
+                    c, w, seen = normalise_chordpro(text, song.get("key"))
+                    n = chord_count(c)
+                    print(f"[charts] {title}: ChordPro {n} chords, directives {sorted(seen)}")
+                    if n >= 4:
+                        cho, source, warnings = c, "chordpro", w
+
+            convert, show = _pick_pdf(charts, song.get("key"))
+            if show:
+                pdf = get(show["data"]).body()
+                if pdf[:4] == b"%PDF":
+                    _write_json(pdf_path(sid), vault.encrypt(pdf))
+                    stored_pdf = True
+            if not cho and convert:
+                pdf = pdf if (show is convert and stored_pdf) else get(convert["data"]).body()
+                if pdf[:4] == b"%PDF":
+                    c, w = extract_pdf(pdf)
+                    if c and chord_count(c) >= 4:
+                        assumed = convert.get("name") if KEYNAME.match(convert.get("name", "")) else song.get("key")
+                        if not re.search(r"^\{key:", c, re.M):
+                            w.append(f"no key printed on the PDF - assumed {assumed}")
+                        cho, source, warnings = _ensure_key(c, assumed), "pdf", w
+                        print(f"[charts] {title}: PDF '{convert.get('name')}' {chord_count(c)} chords"
+                              + (f", {len(w)} warning(s)" if w else ""))
+                    else:
+                        print(f"[charts] {title}: PDF '{convert.get('name')}' had no readable chords")
+        except Exception as e:  # one bad song mustn't stop the others (or the set list)
+            print(f"[charts] {title}: failed ({_clean_err(e)})")
+            continue
+
+        if cho:
+            save_cho(vault, sid, cho)
+        elif song_path(sid).exists():
+            song_path(sid).unlink()
+        if not stored_pdf and pdf_path(sid).exists():
+            pdf_path(sid).unlink()
+        entry.update(chart="cho" if cho else None, pdf=stored_pdf, source=source, warnings=warnings, sig=sig,
+                     updated=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        if not cho:
+            print(f"[charts] {title}: no number chart" + (" (PDF stored)" if stored_pdf else ""))
+    save_manifest(manifest)
+
+
+# ------------------------------------------------------------------ index
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def build_index() -> None:
+    manifest = load_manifest()
+    by_title = {v["title"].strip().lower(): k for k, v in manifest.items() if v.get("title")}
+    songs = {k: {f: v.get(f) for f in ("title", "key", "bpm", "meter", "arrangement", "chart", "pdf", "source", "warnings")}
+             for k, v in manifest.items()}
+
+    def ref(s) -> dict:
+        s = {"title": s} if isinstance(s, str) else s
+        sid = str(s.get("id") or by_title.get(str(s.get("title", "")).strip().lower()) or "t-" + _slug(str(s.get("title", ""))))
+        songs.setdefault(sid, {"title": s.get("title"), "key": s.get("key"), "chart": None, "pdf": False})
+        return {"id": sid, "title": s.get("title") or songs[sid]["title"], "key": s.get("key") or songs[sid].get("key")}
+
+    sets = []
+    for f in sorted(HISTORY.glob("*.json"), reverse=True):
+        d = json.loads(f.read_text())
+        sets.append({"date": d["service_date"], "status": d.get("status"), "services": [
+            {"name": s.get("name"), "start_time": s.get("start_time"), "songs": [ref(x) for x in s.get("songs", [])]}
+            for s in d.get("services", [])]})
+    playlists = []
+    for f in sorted(PLAYLISTS.glob("*.json")):
+        d = json.loads(f.read_text())
+        playlists.append({"slug": _slug(f.stem), "name": d.get("name", f.stem), "songs": [ref(x) for x in d.get("songs", [])]})
+    body = {"songs": songs, "sets": sets, "playlists": playlists}
+    path = OUT / "index.json"
+    if path.exists():  # keep the old timestamp when nothing else changed, so runs don't make empty commits
+        old = json.loads(path.read_text())
+        if {k: v for k, v in old.items() if k != "generated_at"} == body:
+            return
+    _write_json(path, {"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **body})
+
+
+# -------------------------------------------------------------------- CLI
+
+def _find(manifest: dict, q: str) -> str:
+    if q in manifest:
+        return q
+    hits = [k for k, v in manifest.items() if q.lower() in v.get("title", "").lower()]
+    if len(hits) != 1:
+        raise SystemExit(f"{'No' if not hits else 'Several'} songs match {q!r}" +
+                         (": " + ", ".join(manifest[h]["title"] for h in hits) if hits else ""))
+    return hits[0]
+
+
+def _passphrase() -> str:
+    with contextlib.suppress(ImportError):
+        from dotenv import load_dotenv
+        load_dotenv()
+    p = os.environ.get("CHARTS_PASSPHRASE")
+    if not p:
+        raise SystemExit("Set CHARTS_PASSPHRASE (in .env or the environment)")
+    return p
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list"); sub.add_parser("build")
+    for c in ("show", "edit", "unlock"):
+        sub.add_parser(c).add_argument("song")
+    imp = sub.add_parser("import"); imp.add_argument("song"); imp.add_argument("file")
+    a = ap.parse_args()
+    m = load_manifest()
+
+    if a.cmd == "build":
+        build_index(); print("docs/data/index.json rebuilt"); return
+    if a.cmd == "list":
+        for k, v in m.items():
+            flag = "locked " if v.get("locked") else ""
+            print(f"{v['title'][:38]:38} {v.get('key') or '':4} {flag}{v.get('source') or 'no chart':9} "
+                  f"{'pdf ' if v.get('pdf') else ''}{'; '.join(v.get('warnings') or [])[:60]}")
+        return
+    sid = _find(m, a.song)
+    if a.cmd == "unlock":
+        m[sid]["locked"] = False; m[sid]["sig"] = None; save_manifest(m)
+        print(f"{m[sid]['title']} will be converted again on the next run"); return
+    vault = Vault(_passphrase())
+    if a.cmd == "show":
+        print(load_cho(vault, sid)); return
+    if a.cmd == "edit":
+        with tempfile.NamedTemporaryFile("w+", suffix=".cho", delete=False, encoding="utf-8") as t:
+            t.write(load_cho(vault, sid) if song_path(sid).exists() else f"{{title: {m[sid]['title']}}}\n{{key: {m[sid].get('key') or ''}}}\n")
+        subprocess.call([os.environ.get("EDITOR", "nano"), t.name])
+        cho = Path(t.name).read_text(encoding="utf-8"); os.unlink(t.name)
+    else:
+        cho = Path(a.file).read_text(encoding="utf-8")
+    save_cho(vault, sid, cho)
+    m[sid].update(chart="cho", locked=True, source="manual", warnings=[])
+    save_manifest(m); build_index()
+    print(f"Saved and locked {m[sid]['title']} ({chord_count(cho)} chords). Commit docs/ and charts/ to publish.")
+
+
+if __name__ == "__main__":
+    main()
