@@ -337,11 +337,12 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
     from urllib.parse import parse_qs, quote, urlparse as up
     title = req["title"].strip()
     want = title.lower()
+    norm = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())
 
     def open_song(path: str) -> bool:
         r = page.goto(origin + path, wait_until="domcontentloaded", timeout=45_000)
-        t = page.title().strip().lower()  # "<Title> • Songs • <Church>"
-        return bool(r and r.ok) and t.startswith(want) and not t[len(want):len(want) + 1].isalnum()
+        t = page.title().strip()  # "<Title> • Songs • <Church>"
+        return bool(r and r.ok) and norm(t.split(" Songs ")[0]) == norm(title)
 
     path = f"/songs/{_slug(title)}/"
     if not open_song(path):
@@ -350,8 +351,9 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
         rows = page.eval_on_selector_all(
             "table tbody tr", "trs => trs.map(tr => { const a = tr.querySelector('a[href^=\"/songs/\"]');"
             " return a ? [a.getAttribute('href'), (tr.querySelector('td')?.innerText || a.innerText).trim()] : null }).filter(Boolean)")
-        path = next((h for h, t in rows if t.split("\n")[0].strip().lower() == want), None)
+        path = next((h for h, t in rows if norm(t.split("\n")[0]) == norm(title)), None)
         if not path or not open_song(path):
+            print(f"[charts] library '{title}': search found {[t.split(chr(10))[0] for _, t in rows][:6]}")
             return None
 
     links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim()])")
