@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-30T11:53:18Z",
+ "generated_at": "2026-12-30T12:02:41Z",
  "songs": {
   "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
    "title": "I Speak Jesus",
@@ -18,6 +18,17 @@
    "bpm": "64",
    "meter": "4/4",
    "arrangement": "Original Arrangement",
+   "chart": "cho",
+   "pdf": true,
+   "source": "pdf",
+   "warnings": []
+  },
+  "d70a61bb-6ea9-4078-adee-5567605f529a": {
+   "title": "Praise",
+   "key": "A",
+   "bpm": null,
+   "meter": null,
+   "arrangement": null,
    "chart": "cho",
    "pdf": true,
    "source": "pdf",
