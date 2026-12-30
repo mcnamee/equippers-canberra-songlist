@@ -317,7 +317,9 @@ def extract(a):
         toks = read_tokens(l)
         if toks:
             bars = any("|" in t for k_, t, _ in toks if k_ == "mark")
-            if not bars and nxt and nxt["block"] == l["block"] and nxt["bottom"] - l["bottom"] < 2.2 * l["size"] \
+            # A chord line over a lyric merges into it, even when it ends in bar marks ("2 / 6 / | 1 / 4");
+            # only a line that starts with a bar is a bars-only line.
+            if (not bars or not toks[0][1].startswith(("|", ":", "‖"))) and nxt and nxt["block"] == l["block"] and nxt["bottom"] - l["bottom"] < 2.2 * l["size"] \
                     and not SECTION.match(nxt["text"]) and not read_tokens(nxt) and not FOOT.search(nxt["text"]):
                 out.append(merge(toks, nxt)); i += 2; continue
             out.append(alone(toks)); i += 1; continue

@@ -45,7 +45,7 @@ HISTORY = ROOT / "data" / "history"
 PLAYLISTS = ROOT / "data" / "playlists"
 LIBRARY = ROOT / "data" / "library.json"
 ITERATIONS = 310_000
-CONVERTER = 2  # bump when conversion improves, so cached songs are converted again
+CONVERTER = 3  # bump when conversion improves, so cached songs are converted again
 CHECK = b"equippers-bass-charts"
 
 sys.path.insert(0, str(ROOT / "charts"))
@@ -204,6 +204,58 @@ def normalise_chordpro(text: str, fallback_key: str | None) -> tuple[str, list[s
     return cho, warnings, seen
 
 
+# ---- PDF quirks the skill's extractor doesn't handle on its own (patched in here) ----
+
+# Section headings with a badge in front: "V1 VERSE 1", "C CHORUS", "Rf2 REFRAIN".
+BADGE = r"(?:[A-Z][a-z]?\d{0,2}\s+(?=[A-Z]{3}))?"
+skill.SECTION = re.compile("^" + BADGE + "(?i:" + skill.SECTION.pattern.lstrip("^") + ")")
+_find_gutter = skill.find_gutter
+skill.find_gutter = lambda lines, width: (lambda g: g - 3 if g else g)(_find_gutter(lines, width))
+
+
+def _drawn_sharps(page) -> list[dict]:
+    """Some chart PDFs draw a sharp as a shape, not a character: a small filled outline with a
+    square hole, raised just after a note letter. Return a '#' char for each, so 'G m7' reads 'G#m7'."""
+    small = [c for c in page.objects.get("curve", []) + page.objects.get("rect", [])
+             if c["x1"] - c["x0"] < 6 and c["bottom"] - c["top"] < 9]
+    outlines = [c for c in small if c["object_type"] == "curve" and len(c.get("pts") or []) > 20]
+    holes = [c for c in small if c["object_type"] == "rect" or len(c.get("pts") or []) <= 6]
+    letters = [ch for ch in page.chars if ch["text"] in "ABCDEFG"]
+    out = []
+    for o in outlines:
+        if not any(h["x0"] >= o["x0"] - .3 and h["x1"] <= o["x1"] + .3 and h["top"] >= o["top"] - .3
+                   and h["bottom"] <= o["bottom"] + .3 for h in holes):
+            continue  # no square hole: not a sharp (a flat's hole is round)
+        near = [ch for ch in letters if -.8 <= o["x0"] - ch["x1"] <= 2.5
+                and ch["top"] - 1 <= o["top"] and o["bottom"] <= ch["bottom"] + 1]
+        if near:
+            l = min(near, key=lambda ch: o["x0"] - ch["x1"])
+            out.append({**l, "text": "#", "x0": o["x0"], "x1": max(o["x1"], o["x0"] + .1)})
+    return out
+
+
+class _SharpPage:
+    """A pdfplumber page whose words include drawn sharps."""
+    def __init__(self, page):
+        self._page = page
+        self.chars = sorted(page.chars + _drawn_sharps(page), key=lambda c: (c["doctop"], c["x0"]))
+
+    def __getattr__(self, name):
+        return getattr(self._page, name)
+
+    def extract_words(self, **kw):
+        from pdfplumber.utils import extract_words
+        return extract_words(self.chars, **kw)
+
+
+_page_words = skill.page_words
+skill.page_words = lambda page: _page_words(_SharpPage(page))
+
+
+def _tidy_sections(cho: str) -> str:
+    return re.sub(r"^\{section: [A-Z][a-z]?\d{0,2}\s+(?=[A-Z]{3})", "{section: ", cho, flags=re.M)
+
+
 def extract_pdf(pdf: bytes) -> tuple[str | None, list[str]]:
     """Run the skill's extractor on a PDF; returns (.cho text, warnings)."""
     with tempfile.TemporaryDirectory() as d:
@@ -216,7 +268,7 @@ def extract_pdf(pdf: bytes) -> tuple[str | None, list[str]]:
         except SystemExit as e:
             return None, [str(e)]
         warnings = [l[len("WARNING: "):] for l in buf.getvalue().splitlines() if l.startswith("WARNING:")]
-        return (dst.read_text(encoding="utf-8") if dst.exists() else None), warnings
+        return (_tidy_sections(dst.read_text(encoding="utf-8")) if dst.exists() else None), warnings
 
 
 DEG = r"[b#♭♯]?[1-7]"

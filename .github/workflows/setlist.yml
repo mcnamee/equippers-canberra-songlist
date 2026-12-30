@@ -74,7 +74,6 @@ jobs:
         env:
           CHARTS_PASSPHRASE: ${{ secrets.CHARTS_PASSPHRASE }}
           SONG: ${{ inputs.inspect }}
-          INSPECT_CHARS: "1"
         run: python songcharts.py inspect "$SONG"
 
       - name: Commit if changed
