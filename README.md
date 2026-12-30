@@ -5,7 +5,9 @@ Fetches the upcoming Sunday's set list from Elvanto (web login via Playwright) a
 - `data/setlist.json` - the upcoming Sunday (Australia/Sydney), overwritten each run
 - `data/history/YYYY-MM-DD.json` - archived copy per Sunday
 
-Raw URL: `https://raw.githubusercontent.com/mcnamee/equippers-canberra-songlist/<branch>/data/setlist.json`
+Raw URL: `https://raw.githubusercontent.com/mcnamee/sunday-setlist/<branch>/data/setlist.json`
+
+App: https://mcnamee.github.io/sunday-setlist/
 
 ## How it works
 

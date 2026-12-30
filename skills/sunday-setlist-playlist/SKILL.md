@@ -9,7 +9,7 @@ Turns the Sunday song setlist into a Spotify playlist named for the upcoming Sun
 
 - **Image** - a photo or screenshot the user shares.
 - **JSON** - published automatically from Elvanto at:
-  `https://raw.githubusercontent.com/mcnamee/equippers-canberra-songlist/main/data/setlist.json`
+  `https://raw.githubusercontent.com/mcnamee/sunday-setlist/main/data/setlist.json`
 
 ## Workflow
 
