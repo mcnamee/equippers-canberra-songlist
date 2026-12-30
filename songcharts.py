@@ -350,8 +350,13 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
         page.wait_for_load_state("networkidle", timeout=45_000)
         box = page.locator("input[type=search]").first
         if box.count():  # the list filters by XHR as you search
-            with contextlib.suppress(Exception), page.expect_response(lambda r: "keywords=" in r.url, timeout=15_000):
-                box.fill(title.replace("'", " ")); box.press("Enter")
+            from urllib.parse import unquote_plus
+            q = re.sub(r"[^\w\s]", " ", title).split()
+            q = " ".join(q[:3])
+            mine = lambda r: "keywords=" in r.url and norm(q) in norm(unquote_plus(r.url.split("keywords=")[1].split("&")[0]))
+            box.fill("")
+            with contextlib.suppress(Exception), page.expect_response(mine, timeout=15_000):
+                box.fill(q); box.press("Enter")
             page.wait_for_load_state("networkidle", timeout=45_000)
             page.wait_for_timeout(500)
         rows = page.eval_on_selector_all(
