@@ -217,6 +217,14 @@
     const clean = Object.fromEntries(Object.entries(ov).filter(([, v]) => v != null && v !== ""));
     if (!clean.key && !clean.cho) store.del(ovName(ctx, id)); else store.set(ovName(ctx, id), JSON.stringify(clean));
   }
+  /* This device's edits to a set's song list (added, removed, reordered), per set or playlist. */
+  const listName = base => `list:${base}`;
+  function getList(base) { try { return JSON.parse(store.get(listName(base)) || "null"); } catch { return null; } }
+  function setList(base, songs, original) {
+    const slim = l => JSON.stringify(l.map(({ id, title, key }) => ({ id, title, key: key || null })));
+    if (!songs || slim(songs) === slim(original)) store.del(listName(base)); else store.set(listName(base), slim(songs));
+  }
+  const songsFor = (base, original) => getList(base) || original;
   const playKeyOf = (ctx, s) => getOv(ctx, s.id).key || s.key || (INDEX.songs[s.id] || {}).key || "";
   const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
   const MAJORS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
@@ -261,12 +269,14 @@
       const set = INDEX.sets.find(s => s.date === parts[1]);
       const svc = set && set.services[+parts[2] || 0];
       if (!svc) return null;
-      return { kind: "set", base: `#/set/${set.date}/${+parts[2] || 0}`, title: svc.name, sub: fmtDate(set.date), songs: svc.songs, back: "#/" };
+      const base = `#/set/${set.date}/${+parts[2] || 0}`;
+      return { kind: "set", base, title: svc.name, sub: fmtDate(set.date), songs: songsFor(base, svc.songs), original: svc.songs, back: "#/" };
     }
     if (parts[0] === "pl") {
       const pl = INDEX.playlists.find(p => p.slug === parts[1]);
       if (!pl) return null;
-      return { kind: "pl", base: `#/pl/${pl.slug}`, title: pl.name, sub: "Playlist", songs: pl.songs, back: "#/" };
+      const base = `#/pl/${pl.slug}`;
+      return { kind: "pl", base, title: pl.name, sub: "Playlist", songs: songsFor(base, pl.songs), original: pl.songs, back: "#/" };
     }
     return null;
   }
@@ -283,6 +293,10 @@
     if (parts[0] === "song" && parts[1]) {
       const meta = INDEX.songs[parts[1]] || { title: "Unknown song" };
       return showSong({ kind: "song", base: null, title: "Library", songs: [{ id: parts[1], title: meta.title, key: meta.key }], back: "#/library" }, 0);
+    }
+    if ((parts[0] === "set" || parts[0] === "pl") && parts[parts.length - 1] === "edit") {
+      const ctx = context(parts.slice(0, -1));
+      if (ctx) return showList(ctx, true);
     }
     if ((parts[0] === "set" && parts.length >= 4) || (parts[0] === "pl" && parts.length >= 3)) {
       const ctx = context(parts);
@@ -309,8 +323,9 @@
     const svcs = set.services.filter(s => s.songs.length);
     if (!svcs.length) return `<div class="card"><h2>${E(fmtDate(set.date))}</h2><p class="when">No songs in Elvanto yet.</p></div>`;
     return svcs.map(svc => {
-      const i = set.services.indexOf(svc), ctx = { base: `#/set/${set.date}/${i}`, songs: svc.songs };
-      return `<div class="card"><h2>${E(svc.name)}</h2><p class="when">${E(fmtDate(set.date))}${svc.start_time ? " · " + E(svc.start_time) : ""}</p>
+      const i = set.services.indexOf(svc), base = `#/set/${set.date}/${i}`, ctx = { base, songs: songsFor(base, svc.songs) };
+      return `<div class="card"><div class="cardhead"><h2>${E(svc.name)}</h2><a class="btn small" href="${base}/edit">Edit set</a></div>
+        <p class="when">${E(fmtDate(set.date))}${svc.start_time ? " · " + E(svc.start_time) : ""}${getList(base) ? ` · <span class="warn">changed on this device</span>` : ""}</p>
         ${songRows(ctx)}${big ? `<a class="btn primary start" href="${ctx.base}/0">Start set</a>` : ""}</div>`;
     }).join("");
   }
@@ -330,11 +345,58 @@
     $("#forget").onclick = () => { store.del("pass"); KEY = null; songCache.clear(); toast("Passphrase forgotten on this device"); showHome(); };
     if (up) prefetch(up.services.flatMap(s => s.songs));
   }
-  function showList(ctx) {
+  function showList(ctx, edit) {
     view = null;
-    app.innerHTML = `<div class="wrap home"><p><a href="#/">‹ Home</a></p><h1>${E(ctx.title)}</h1><p class="sub">${E(ctx.sub)}</p>
-      <div class="card">${songRows(ctx)}<a class="btn primary start" href="${ctx.base}/0">Start</a></div></div>`;
-    prefetch(ctx.songs);
+    const edited = !!getList(ctx.base);
+    if (!edit) {
+      app.innerHTML = `<div class="wrap home"><p><a href="#/">‹ Home</a></p><h1>${E(ctx.title)}</h1>
+        <p class="sub">${E(ctx.sub)}${edited ? ` · <span class="warn">changed on this device</span>` : ""}</p>
+        <div class="card">${songRows(ctx)}<a class="btn primary start" href="${ctx.base}/0">Start</a>
+        <a class="btn wide" href="${ctx.base}/edit">Edit set</a></div></div>`;
+      prefetch(ctx.songs);
+      return;
+    }
+    // Edit mode: add, remove and reorder; every change is saved straight away.
+    const songs = ctx.songs.slice();
+    const save = () => { setList(ctx.base, songs, ctx.original); ctx.songs = songsFor(ctx.base, ctx.original); paint(); };
+    function paint() {
+      const changed = !!getList(ctx.base);
+      app.innerHTML = `<div class="wrap home"><p><a href="${ctx.base}">‹ Done</a></p><h1>Edit set</h1>
+        <p class="sub">${E(ctx.title)} · ${E(ctx.sub)}. Saved on this device only.</p>
+        <div class="card"><ol class="songs edit">${songs.map((s, i) => `<li>
+          <span class="st">${E(s.title)}<span class="k">${E(pretty(playKeyOf(ctx, s)))}</span></span>
+          <button data-up="${i}" aria-label="Move ${E(s.title)} up" ${i ? "" : "disabled"}>↑</button>
+          <button data-down="${i}" aria-label="Move ${E(s.title)} down" ${i < songs.length - 1 ? "" : "disabled"}>↓</button>
+          <button data-del="${i}" aria-label="Remove ${E(s.title)}">✕</button></li>`).join("") || `<li class="empty">No songs.</li>`}</ol>
+        <button id="add" class="primary wide">+ Add a song</button>
+        <a class="btn wide" href="${ctx.base}">Done</a>
+        ${changed ? `<button id="resetlist" class="wide">Reset to Elvanto's set</button>` : ""}</div></div>`;
+      for (const b of app.querySelectorAll("[data-up]")) b.onclick = () => { const i = +b.dataset.up; [songs[i - 1], songs[i]] = [songs[i], songs[i - 1]]; save(); };
+      for (const b of app.querySelectorAll("[data-down]")) b.onclick = () => { const i = +b.dataset.down; [songs[i + 1], songs[i]] = [songs[i], songs[i + 1]]; save(); };
+      for (const b of app.querySelectorAll("[data-del]")) b.onclick = () => { songs.splice(+b.dataset.del, 1); save(); };
+      $("#add").onclick = addSong;
+      if ($("#resetlist")) $("#resetlist").onclick = () => {
+        if (!confirm("Put this set back the way it is in Elvanto?")) return;
+        setList(ctx.base, null, ctx.original); songs.splice(0, songs.length, ...ctx.original); ctx.songs = ctx.original; paint();
+      };
+    }
+    function addSong() {
+      const all = Object.entries(INDEX.songs).sort((a, b) => a[1].title.localeCompare(b[1].title));
+      const d = modal(`<form method="dialog" class="addform"><h2>Add a song</h2>
+        <input type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+        <ul class="list picks">${all.map(([id, m]) => `<li data-t="${E(m.title.toLowerCase())}"><button value="${E(id)}">${E(m.title)}<span class="k">${E(pretty(m.key || ""))}${m.chart ? "" : m.pdf ? " · PDF" : " · no chart"}</span></button></li>`).join("")}</ul>
+        <div class="row"><button value="">Cancel</button></div></form>`);
+      const q = d.querySelector("input");
+      q.oninput = () => { const v = q.value.toLowerCase().trim(); for (const li of d.querySelectorAll(".picks li")) li.hidden = v && !li.dataset.t.includes(v); };
+      d.addEventListener("close", () => {
+        const id = d.returnValue, m = INDEX.songs[id];
+        if (!m) return;
+        songs.push({ id, title: m.title, key: m.key || null }); save();
+        toast(`Added ${m.title}`);
+      });
+      setTimeout(() => q.focus(), 50);
+    }
+    paint();
   }
   function showLibrary() {
     view = null;

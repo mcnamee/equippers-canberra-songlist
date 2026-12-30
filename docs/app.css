@@ -131,3 +131,17 @@ dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .sn{display:flex;flex-wrap:wrap;gap:.15em .75em;align-items:flex-start}
 .sn>span{display:inline-flex;flex-direction:column}
 .simple section{padding-top:10px}
+/* editing a set's song list */
+.cardhead{display:flex;align-items:center;gap:10px}.cardhead h2{flex:1}
+.btn.small{min-height:36px;padding:6px 12px;font-size:15px}
+.wide{display:flex;width:100%;justify-content:center;margin-top:10px;min-height:52px;font-size:18px}
+.songs.edit li{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
+.songs.edit li::before{content:counter(s);color:var(--num);font-weight:700;width:1.4em;font-size:19px}
+.songs.edit .st{flex:1;display:flex;flex-direction:column;font-size:19px;min-width:0}
+.songs.edit .st .k{margin:0;font-size:14px}
+.songs.edit button{min-width:48px;min-height:48px;font-size:20px;padding:0}
+.songs.edit .empty::before{content:none}
+.addform input{margin-bottom:8px}
+.picks{max-height:50vh;overflow:auto;margin:0}
+.picks button{width:100%;justify-content:space-between;text-align:left;background:none;border:0;border-top:1px solid var(--line);border-radius:0;min-height:48px;font-size:17px}
+.picks .k{color:var(--dim);font-size:14px;margin-left:8px}

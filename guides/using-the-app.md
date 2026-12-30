@@ -43,6 +43,17 @@ In a song, tap **Aa**, then:
 
 Changes are saved in that browser only, per set or playlist. They don't sync between devices, and the same song in another set or the library is untouched. In the set list, a song you've changed shows its practice key with `*`.
 
+## Changing the set
+
+If the music director adds a song or swaps the order, tap **Edit set** (on the home screen or a set's page):
+
+- **+ Add a song:** search the library and tap a song to add it to the end.
+- **↑ / ↓:** move a song up or down.
+- **✕:** remove a song.
+- **Reset to Elvanto's set:** put it back as published.
+
+Changes save straight away on that device only, for that set (or playlist). Song view, Next/Previous and the home screen follow the new order, and the set shows "changed on this device". Key and chord changes for each song stay with it when it moves.
+
 ## Passphrase
 
 **Forget passphrase** at the bottom of the home screen removes it from the device.

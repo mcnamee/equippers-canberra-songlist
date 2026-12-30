@@ -2,7 +2,7 @@
    App files and charts: served from cache, refreshed in the background.
    The song index, the passphrase check and any request the app marks no-cache:
    network first (so new sets and a changed passphrase show up), cache if offline. */
-const CACHE = "bass-charts-v6";
+const CACHE = "bass-charts-v7";
 const SHELL = ["./", "index.html", "app.css", "app.js", "chords.js", "manifest.webmanifest", "icon.svg", "data/crypto.json"];
 
 self.addEventListener("install", e => {

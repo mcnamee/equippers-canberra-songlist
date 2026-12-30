@@ -64,6 +64,7 @@ Scan straight down the column. Everything else (keys, letters, edits) still work
 
 - **Key:** pick any of the 12 keys. The numbers stay the same; the letters and the key strip follow the new key.
 - **Edit chords:** tap a chord to change or delete it, or tap a lyric to add one. Type a number (`4/6`, `b7`) or a chord in the key you're playing.
+- **Edit set:** add a song from the library, reorder with ↑ ↓, or remove one, when the set changes at practice.
 - Changes are **saved on your device for that set only**, so next week starts clean. **Reset changes** puts it back.
 
 ## The whole set, automatically
