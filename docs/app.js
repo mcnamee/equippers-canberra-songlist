@@ -290,7 +290,7 @@
       const m = INDEX.songs[s.id] || {};
       const flag = m.chart ? "" : ` <span class="none">${m.pdf ? "PDF only" : "no chart"}</span>`;
       const ov = getOv(ctx, s.id), changed = ov.key || ov.cho ? " *" : "";
-      return `<li><a href="${ctx.base}/${i}">${E(s.title)}${flag}<span class="k">${E(playKeyOf(ctx, s))}${changed}${m.bpm ? ` · ${E(m.bpm)}` : ""}</span></a></li>`;
+      return `<li><a href="${ctx.base}/${i}">${E(s.title)}${flag}<span class="k">${E(pretty(playKeyOf(ctx, s)))}${changed}${m.bpm ? ` · ${E(m.bpm)}` : ""}</span></a></li>`;
     }).join("")}</ol>`;
   }
   function setCard(set, big) {

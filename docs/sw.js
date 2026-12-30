@@ -1,7 +1,7 @@
 /* Offline support for Sunday mornings with no signal.
    App files and charts: served from cache, refreshed in the background.
    The song index: network first (so new sets show up), cache if offline. */
-const CACHE = "bass-charts-v4";
+const CACHE = "bass-charts-v5";
 const SHELL = ["./", "index.html", "app.css", "app.js", "chords.js", "manifest.webmanifest", "icon.svg", "data/crypto.json"];
 
 self.addEventListener("install", e => {
