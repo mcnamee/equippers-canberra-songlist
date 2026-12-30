@@ -67,6 +67,8 @@ python songcharts.py import "Song title" fix.cho  # or drop in a .cho made with 
 python songcharts.py unlock "Song title"          # let the next run convert it again
 ```
 
+Practice changes: in a song, tap **Aa**, then **Key** to change the key or **Edit chords** to change, delete (tap a chord) or add (tap a letter) chords. Type a number (`4/6`, `6m`, `b7`) or a letter chord in the key being played. Changes are saved on that device only, per set or playlist, and **Reset changes** undoes them.
+
 Extra library songs (not in a set): list titles in `data/library.json`, e.g. `{"songs": ["Praise", {"title": "Goodness of God", "key": "Ab"}]}`. Each run finds them in Elvanto's Songs area and converts their PDF charts.
 
 Playlists: add `data/playlists/<name>.json` like `{"name": "Christmas", "songs": ["Joy to the World", "Hark the Herald Angels Sing"]}` (song titles; keys optional as `{"title": "...", "key": "G"}`).

@@ -115,3 +115,12 @@ dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
   .song{padding-bottom:0}
 }
 .top .backbtn{font-size:30px;line-height:1;padding:0 12px 4px}
+/* practice changes */
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.chordform input{font-size:24px;text-align:center}
+.edithelp{margin:8px max(14px,3vw) 0;padding:8px 12px;border-radius:10px;background:var(--accent);color:#000;font-weight:600}
+.editing [data-a]{outline:1px dashed var(--accent);outline-offset:1px;border-radius:4px;cursor:pointer}
+.editing .l{cursor:text;text-decoration:underline dotted var(--line)}
+.ed .n{color:var(--accent)}
+.ed .n::after{content:"•";font-size:.5em;vertical-align:super;margin-left:1px}
+.tools [hidden]{display:none}

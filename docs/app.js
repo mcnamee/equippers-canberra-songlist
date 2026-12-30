@@ -100,20 +100,28 @@
     return `<b class="n"><span class="bass">${ACC(c.bass)}</span><span class="full">${num}</span></b>` +
       `<i class="c"><span class="bass">${E(pretty(c.bassLetter))}</span><span class="full">${E(pretty(c.fullLetter))}</span></i>`;
   }
-  function tagHtml(t, one, out) {
-    if (t.startsWith("*")) return `<em>${E(t.slice(1))}</em>`;
-    return C.isChord(t) && C.parts(t) ? chordHtml(t, one, out) : `<b class="n">${E(t)}</b>`;
+  /* A tag knows where it sits in the ChordPro text (a = start of "[", z = after "]") so it can be edited.
+     A "!" inside the brackets marks a chord changed on this device. */
+  function tagHtml(t, one, out, a) {
+    const ed = t.startsWith("!");
+    if (ed) t = t.slice(1);
+    const at = a == null ? "" : ` data-a="${a}" data-z="${a + t.length + 2 + ed}"`;
+    if (t.startsWith("*")) return `<span${at}><em>${E(t.slice(1))}</em></span>`;
+    const inner = C.isChord(t) && C.parts(t) ? chordHtml(t, one, out) : `<b class="n">${E(t)}</b>`;
+    return `<span class="${ed ? "ed" : ""}"${at}>${inner}</span>`;
   }
-  function lyricHtml(line, one, out) {
+  function lyricHtml(line, off, one, out) {
     const words = [];
     let glued = false;
-    for (const w of line.match(/(?:\[[^\]]*\]|[^\s\[])+/g) || []) {
+    for (const wm of line.matchAll(/(?:\[[^\]]*\]|[^\s\[])+/g)) {
+      const w = wm[0], wAt = off + wm.index;
       let h = "";
       for (const m of w.matchAll(/((?:\[[^\]]*\])*)([^\[]*)/g)) {
-        const tags = [...m[1].matchAll(/\[([^\]]*)\]/g)].map(x => x[1]), text = m[2];
+        const text = m[2], segAt = wAt + m.index;
+        const tags = [...m[1].matchAll(/\[([^\]]*)\]/g)].map(x => [x[1], segAt + x.index]);
         if (!tags.length && !text) continue;
-        const top = tags.length ? `<span class="t">${tags.map(t => `<span>${tagHtml(t, one, out)}</span>`).join("")}</span>` : "";
-        h += `<span class="s">${top}<span class="l">${E(text)}</span></span>`;
+        const top = tags.length ? `<span class="t">${tags.map(([t, a]) => tagHtml(t, one, out, a)).join("")}</span>` : "";
+        h += `<span class="s">${top}<span class="l" data-p="${segAt + m[1].length}">${E(text)}</span></span>`;
       }
       const lone = !w.replace(/\[[^\]]*\]/g, "");
       if (lone && words.length && !glued) words[words.length - 1].push(h); // a held chord wraps with its word
@@ -123,27 +131,30 @@
     const has = line.includes("["), only = has && !line.replace(/\[[^\]]*\]|\s/g, "");
     return `<p class="ly${has ? "" : " plain"}${only ? " only" : ""}">${words.map(p => `<span class="w">${p.join("")}</span>`).join(" ")}</p>`;
   }
-  function barsHtml(line, one, out) {
-    const toks = line.match(/\[[^\]]*\]|[|:‖]+|[^\s\[|:‖]+/g) || [];
+  function barsHtml(line, off, one, out) {
     const cells = [];
     let cur = [], start = "";
-    for (const t of toks) {
+    for (const m of line.matchAll(/\[[^\]]*\]|[|:‖]+|[^\s\[|:‖]+/g)) {
+      const t = m[0];
       if (/^[|:‖]+$/.test(t)) {
         if (cur.length) { cells.push([start, cur, t.startsWith(":")]); cur = []; start = ""; }
         if (t.endsWith(":")) start = ":";
-      } else cur.push(t);
+      } else cur.push([t, off + m.index]);
     }
     if (cur.length) cells.push([start, cur, false]);
     return `<ol class="bars">${cells.map(([s, c, e]) => {
-      const inner = c.map(t => t[0] === "[" ? `<span>${tagHtml(t.slice(1, -1), one, out)}</span>` : `<span class="d">${E(t)}</span>`).join("");
+      const inner = c.map(([t, a]) => t[0] === "[" ? tagHtml(t.slice(1, -1), one, out, a) : `<span class="d">${E(t)}</span>`).join("");
       const lab = s ? '<span class="vh">Repeat from here</span>' : e ? '<span class="vh">Repeat</span>' : "";
       return `<li class="bar${s ? " rs" : ""}${e ? " re" : ""}">${lab}${inner}</li>`;
     }).join("")}</ol>`;
   }
   function parseCho(text) {
     const meta = {}, subs = [], foot = [], secs = [];
-    for (let line of text.split(/\r?\n/)) {
-      line = line.trim();
+    let at = 0;
+    for (const raw of text.split("\n")) {
+      const off = at + (raw.length - raw.trimStart().length);
+      at += raw.length + 1;
+      const line = raw.trim();
       const m = /^\{(\w+):\s*(.*)\}$/.exec(line);
       if (m) {
         const k = m[1].toLowerCase(), v = m[2];
@@ -154,7 +165,7 @@
         else meta[k] = v;
       } else if (line) {
         if (!secs.length) secs.push(["", "", []]);
-        secs[secs.length - 1][2].push(line);
+        secs[secs.length - 1][2].push([line, off]);
       }
     }
     return { meta, subs, foot, secs };
@@ -163,11 +174,50 @@
   function renderChart(cho, one, out) {
     const { secs, subs, foot } = parseCho(cho);
     const body = secs.map(([name, cue, lines]) => {
-      const h = lines.map(l => ("|:‖".includes(l[0]) ? barsHtml(l, one, out) : lyricHtml(l, one, out))).join("");
+      const h = lines.map(([l, off]) => ("|:‖".includes(l[0]) ? barsHtml(l, off, one, out) : lyricHtml(l, off, one, out))).join("");
       const t = name ? `<h2 class="sec">${E(titleCase(name))}${cue ? ` <em>${E(cue)}</em>` : ""}</h2>` : "";
       return `<section>${t}${h}</section>`;
     }).join("\n");
     return { body, credits: [...subs, ...foot].map(s => `<p>${E(s)}</p>`).join("") };
+  }
+
+  /* ---------------- this device's changes, per set (or playlist) and song ---------------- */
+  const ctxKey = ctx => (ctx && ctx.base) || "#/library";
+  const ovName = (ctx, id) => `ov:${ctxKey(ctx)}:${id}`;
+  function getOv(ctx, id) { try { return JSON.parse(store.get(ovName(ctx, id)) || "{}"); } catch { return {}; } }
+  function setOv(ctx, id, ov) {
+    const clean = Object.fromEntries(Object.entries(ov).filter(([, v]) => v != null && v !== ""));
+    if (!clean.key && !clean.cho) store.del(ovName(ctx, id)); else store.set(ovName(ctx, id), JSON.stringify(clean));
+  }
+  const playKeyOf = (ctx, s) => getOv(ctx, s.id).key || s.key || (INDEX.songs[s.id] || {}).key || "";
+  const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
+  const MAJORS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  const MINORS = ["Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm"];
+  const NUM = /^(\()?([b#]?[1-7])((?:maj|min|dim|aug|sus|add|m|M|Δ|°|ø|\+|-|#|b|\d|\(|\)|,)*?)(?:\/([b#]?[1-7]))?(\))?$/;
+
+  /* What the user typed -> a chord written in the chart's key. Numbers are key-free; letters are read in the key being played. */
+  function toChartChord(input, one, out) {
+    const t = input.trim().replace(/♭/g, "b").replace(/♯/g, "#").replace(/\s+/g, "");
+    if (!t) return null;
+    const n = NUM.exec(t);
+    if (n) {
+      const c = C.spell(n[2], one) + n[3] + (n[4] ? "/" + C.spell(n[4], one) : "");
+      return n[1] && n[5] ? `(${c})` : c;
+    }
+    const p = C.isChord(t) && C.parts(t);
+    if (p) {
+      const c = C.spell(C.degree(p.r, out), one) + p.q + (p.b ? "/" + C.spell(C.degree(p.b, out), one) : "");
+      return p.wrap ? `(${c})` : c;
+    }
+    return null;
+  }
+  function modal(html) {
+    const d = document.createElement("dialog");
+    d.innerHTML = html;
+    document.body.append(d);
+    d.addEventListener("close", () => d.remove());
+    d.showModal();
+    return d;
   }
 
   /* ---------------- routing ---------------- */
@@ -223,7 +273,8 @@
     return `<ol class="songs">${ctx.songs.map((s, i) => {
       const m = INDEX.songs[s.id] || {};
       const flag = m.chart ? "" : ` <span class="none">${m.pdf ? "PDF only" : "no chart"}</span>`;
-      return `<li><a href="${ctx.base}/${i}">${E(s.title)}${flag}<span class="k">${E(s.key || m.key || "")}${m.bpm ? ` · ${E(m.bpm)}` : ""}</span></a></li>`;
+      const ov = getOv(ctx, s.id), changed = ov.key || ov.cho ? " *" : "";
+      return `<li><a href="${ctx.base}/${i}">${E(s.title)}${flag}<span class="k">${E(playKeyOf(ctx, s))}${changed}${m.bpm ? ` · ${E(m.bpm)}` : ""}</span></a></li>`;
     }).join("")}</ol>`;
   }
   function setCard(set, big) {
@@ -275,7 +326,7 @@
     view = { ctx, pos };
     const prev = ctx.songs[pos - 1], next = ctx.songs[pos + 1];
     const navBtn = (s, dir) => s
-      ? `<button class="${dir}" data-go="${dir === "next" ? pos + 1 : pos - 1}"><span>${dir === "prev" ? "‹ " : ""}${E(s.title)}${dir === "next" ? " ›" : ""}<small>${dir === "prev" ? "Previous" : "Next"}${s.key ? " · " + E(s.key) : ""}</small></span></button>`
+      ? `<button class="${dir}" data-go="${dir === "next" ? pos + 1 : pos - 1}"><span>${dir === "prev" ? "‹ " : ""}${E(s.title)}${dir === "next" ? " ›" : ""}<small>${dir === "prev" ? "Previous" : "Next"}${playKeyOf(ctx, s) ? " · " + E(pretty(playKeyOf(ctx, s))) : ""}</small></span></button>`
       : `<button class="${dir}" disabled><span>${dir === "prev" ? "Start of set" : "End of set"}</span></button>`;
     app.innerHTML = `<div class="song">
       <div class="top"><div class="row1">
@@ -290,9 +341,13 @@
         <button id="full" aria-pressed="${settings.full}">Full chords</button>
         <button id="letters" aria-pressed="${settings.letters}">Letters</button>
         <button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Bigger text">A+</button>
+        <button id="keybtn">Key</button>
+        <button id="editbtn" aria-pressed="false">Edit chords</button>
+        <button id="reset" hidden>Reset changes</button>
         <button id="theme">${settings.theme === "dark" ? "Light" : "Dark"}</button>
         ${meta.pdf ? `<button id="pdf">Original PDF</button>` : ""}
       </div></div>
+      <p class="edithelp" id="edithelp" hidden>Tap a chord to change or delete it. Tap a letter to add a chord there.</p>
       <div id="chart"><p class="nochart">Loading…</p></div>
       ${ctx.songs.length > 1 ? `<nav class="nav">${navBtn(prev, "prev")}${navBtn(next, "next")}</nav>` : ""}
     </div>`;
@@ -309,35 +364,129 @@
     for (const b of app.querySelectorAll(".nav [data-go]")) b.onclick = () => go(+b.dataset.go);
     requestWake();
 
-    // Key for numbering comes from the chart; letters and the scale strip use the key the band plays in.
-    const playKey = entry.key || meta.key;
-    const facts = [];
     let data;
     try { data = await songData(entry.id); } catch (e) { data = { error: e.message }; }
     if (view?.ctx !== ctx || view.pos !== pos) return; // navigated away meanwhile
-    const chartKey = data?.cho ? parseCho(data.cho).meta.key : null;
-    const one = C.tonic(chartKey || playKey || "C"), out = C.tonic(playKey || chartKey || "C");
-    const pk = C.parseKey(playKey || chartKey || "");
-    if (pk) facts.push(`Key of ${pretty(pk.root)}${pk.minor ? " minor" : ""}`);
-    if (meta.bpm) facts.push(`${E(meta.bpm)} bpm`);
-    if (meta.meter) facts.push(E(meta.meter));
-    if (chartKey && playKey && C.tonic(chartKey) !== C.tonic(playKey)) facts.push(`<span class="warn">chart written in ${E(pretty(chartKey))}</span>`);
-    $("#facts").innerHTML = facts.map(f => `<span>${f}</span>`).join("");
-    $("#steps").innerHTML = pk ? [1, 2, 3, 4, 5, 6, 7].map(i => `<li><b>${i}</b>${E(pretty(C.spell(String(i), out)))}</li>`).join("") : "";
-    pk || ($("#steps").hidden = true);
-
     const box = $("#chart");
-    if (data?.locked) box.innerHTML = `<p class="nochart">Charts are locked. <button id="unl" class="primary">Unlock</button></p>`, ($("#unl").onclick = () => showSong(ctx, pos));
+    if (data?.locked) { box.innerHTML = `<p class="nochart">Charts are locked. <button id="unl" class="primary">Unlock</button></p>`; $("#unl").onclick = () => showSong(ctx, pos); }
     else if (data?.error) box.innerHTML = `<p class="nochart">Couldn't load this chart (${E(data.error)}).</p>`;
     else if (!data?.cho) box.innerHTML = `<p class="nochart">No number chart for this song yet.${meta.pdf ? ` <button id="pdf2" class="primary">Open the PDF</button>` : ""}</p>`;
-    else {
-      const { body, credits } = renderChart(data.cho, one, out);
+    if ($("#pdf2")) $("#pdf2").onclick = () => openPdf(entry.id).catch(e => toast(e.message));
+    const original = data?.cho || null;
+    const chartKey = original ? parseCho(original).meta.key : null;
+    const elvantoKey = entry.key || meta.key || chartKey || "";
+    let editing = false;
+
+    // Numbers come from the chart's own key; letters and the key strip use the key being played.
+    function paint() {
+      const ov = getOv(ctx, entry.id);
+      const playKey = ov.key || elvantoKey;
+      const one = C.tonic(chartKey || playKey || "C"), out = C.tonic(playKey || chartKey || "C");
+      const pk = C.parseKey(playKey);
+      const facts = [];
+      if (pk) facts.push(`Key of ${pretty(pk.root)}${pk.minor ? " minor" : ""}${ov.key ? ` <span class="warn">(was ${E(pretty(elvantoKey))})</span>` : ""}`);
+      if (meta.bpm) facts.push(`${E(meta.bpm)} bpm`);
+      if (meta.meter) facts.push(E(meta.meter));
+      if (ov.cho) facts.push(`<span class="warn">chords changed</span>`);
+      else if (chartKey && playKey && C.tonic(chartKey) !== C.tonic(playKey) && !ov.key) facts.push(`<span class="warn">chart written in ${E(pretty(chartKey))}</span>`);
+      $("#facts").innerHTML = facts.map(f => `<span>${f}</span>`).join("");
+      $("#steps").innerHTML = pk ? [1, 2, 3, 4, 5, 6, 7].map(i => `<li><b>${i}</b>${E(pretty(C.spell(String(i), out)))}</li>`).join("") : "";
+      $("#steps").hidden = !pk;
+      $("#reset").hidden = !(ov.key || ov.cho);
+      $("#keybtn").textContent = pk ? `Key: ${pretty(playKey)}` : "Key";
+      $("#editbtn").hidden = !original;
+      if (!original) return;
+      const cho = ov.cho || original;
+      const { body, credits } = renderChart(cho, one, out);
+      const stale = ov.cho && ov.base !== hash(original)
+        ? `<p class="note">The chart was updated since you changed chords here. <button id="usenew">Use the updated chart</button></p>` : "";
       const notes = (meta.warnings || []).length
         ? `<details class="note"><summary>Converted automatically from ${E({ pdf: "the PDF chart", "numbers-pdf": "the Nashville numbers PDF", chordpro: "Elvanto's ChordPro" }[meta.source] || "Elvanto")} - check it against the original</summary><ul>${meta.warnings.map(w => `<li>${E(w)}</li>`).join("")}</ul></details>` : "";
-      box.innerHTML = `${notes}<main class="chart">${body}</main><footer class="credits">${credits}</footer>`;
+      box.innerHTML = `${stale}${notes}<main class="chart${editing ? " editing" : ""}">${body}</main><footer class="credits">${credits}</footer>`;
+      if ($("#usenew")) $("#usenew").onclick = () => { setOv(ctx, entry.id, { key: ov.key }); paint(); };
+      view.edit = { one, out, cho };
     }
-    if ($("#pdf2")) $("#pdf2").onclick = () => openPdf(entry.id).catch(e => toast(e.message));
+    paint();
+
+    function saveCho(cho) {
+      const ov = getOv(ctx, entry.id);
+      setOv(ctx, entry.id, { key: ov.key, cho: cho === original ? null : cho, base: hash(original) });
+      paint();
+    }
+    $("#keybtn").onclick = () => {
+      const ov = getOv(ctx, entry.id), cur = ov.key || elvantoKey, minor = C.parseKey(cur || "")?.minor;
+      const keys = minor ? MINORS : MAJORS;
+      const d = modal(`<form method="dialog"><h2>Key for this set</h2>
+        <p class="sub">Numbers stay the same. Letters and the key strip follow the new key.</p>
+        <div class="keys">${keys.map(k => `<button value="${k}" class="${C.tonic(k) === C.tonic(cur || "C") ? "primary" : ""}">${E(pretty(k))}</button>`).join("")}</div>
+        <div class="row">${ov.key ? `<button value="__reset">Back to ${E(pretty(elvantoKey))}</button>` : ""}<button value="">Cancel</button></div></form>`);
+      d.addEventListener("close", () => {
+        const v = d.returnValue;
+        if (!v) return;
+        setOv(ctx, entry.id, { ...getOv(ctx, entry.id), key: v === "__reset" || C.tonic(v) === C.tonic(elvantoKey) ? null : v });
+        paint();
+      });
+    };
+    $("#editbtn").onclick = e => {
+      editing = !editing;
+      e.currentTarget.setAttribute("aria-pressed", editing);
+      $("#edithelp").hidden = !editing;
+      $("main.chart")?.classList.toggle("editing", editing);
+    };
+    $("#reset").onclick = () => {
+      if (!confirm("Reset the key and chords for this song in this set?")) return;
+      setOv(ctx, entry.id, {}); paint();
+    };
+    box.addEventListener("click", e => {
+      if (!editing || !view.edit) return;
+      const { one, out, cho } = view.edit;
+      const tag = e.target.closest("[data-a]");
+      if (tag) {
+        const a = +tag.dataset.a, z = +tag.dataset.z, raw = cho.slice(a + 1, z - 1).replace(/^!/, "");
+        if (raw.startsWith("*")) return;
+        const cur = C.isChord(raw) && C.parts(raw) ? C.chord(raw, one, out) : null;
+        const shown = cur ? cur.num.deg + cur.num.m + cur.num.ext + (cur.num.slash ? "/" + cur.num.slash : "") : raw;
+        return chordDialog(`Change ${pretty(shown)}${cur ? ` (${pretty(cur.fullLetter)})` : ""}`, shown, true, v => {
+          if (v === null) return saveCho(cho.slice(0, a) + cho.slice(z).replace(/^ (?= )/, ""));
+          saveCho(cho.slice(0, a) + `[!${v}]` + cho.slice(z));
+        });
+      }
+      const l = e.target.closest(".l[data-p]");
+      if (l) {
+        const at = +l.dataset.p + caretOffset(l, e.clientX, e.clientY);
+        chordDialog("Add a chord here", "", false, v => v && saveCho(cho.slice(0, at) + `[!${v}]` + cho.slice(at)));
+      }
+    });
+
+    function chordDialog(title, value, canDelete, done) {
+      const quick = ["1", "2m", "3m", "4", "5", "6m", "b7", "1/3", "4/6", "5/7", "4/1", "2"];
+      const d = modal(`<form method="dialog" class="chordform"><h2>${E(title)}</h2>
+        <input name="c" value="${E(value)}" aria-label="Chord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 4/6, 6m, b7 or Ab/C">
+        <p class="sub">A number, or a chord in ${E(pretty(getOv(ctx, entry.id).key || elvantoKey || "the current key"))}.</p>
+        <div class="keys">${quick.map(q => `<button type="button" data-q="${q}">${E(ACC(q))}</button>`).join("")}</div>
+        <p class="err" hidden>That isn't a number or chord the chart can use.</p>
+        <div class="row">${canDelete ? `<button value="__del">Delete</button>` : ""}<button value="">Cancel</button><button value="ok" class="primary">Save</button></div></form>`);
+      const input = d.querySelector("input");
+      for (const b of d.querySelectorAll("[data-q]")) b.onclick = () => { input.value = b.dataset.q; input.focus(); };
+      d.querySelector("form").addEventListener("submit", ev => {
+        const v = ev.submitter?.value;
+        if (v === "ok" && !toChartChord(input.value, view.edit.one, view.edit.out)) { ev.preventDefault(); d.querySelector(".err").hidden = false; }
+      });
+      d.addEventListener("close", () => {
+        if (d.returnValue === "__del") done(null);
+        else if (d.returnValue === "ok") done(toChartChord(input.value, view.edit.one, view.edit.out));
+      });
+      setTimeout(() => input.select(), 50);
+    }
     prefetch(ctx.songs.slice(pos + 1, pos + 3));
+  }
+
+  /* Character offset of a tap inside a lyric segment, so a new chord lands on that letter. */
+  function caretOffset(el, x, y) {
+    let node, off;
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); node = p?.offsetNode; off = p?.offset; }
+    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); node = r?.startContainer; off = r?.startOffset; }
+    return node && el.contains(node) ? Math.min(off || 0, el.textContent.length) : 0;
   }
 
   function applySettings() {
