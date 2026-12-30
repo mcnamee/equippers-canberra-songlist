@@ -62,6 +62,7 @@ jobs:
           SERVICE_NAME_FILTER: ${{ vars.SERVICE_NAME_FILTER }}
           CHARTS_PASSPHRASE: ${{ secrets.CHARTS_PASSPHRASE }}
           FORCE_CHARTS: ${{ inputs.force_charts && '1' || '' }}
+          DISCOVER_SONGS: ${{ github.ref_name != 'main' && '1' || '' }}
           INPUT_DATE: ${{ inputs.date }}
         run: python setlist.py ${INPUT_DATE:+--date "$INPUT_DATE"}
 

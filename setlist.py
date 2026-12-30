@@ -266,6 +266,46 @@ def write_if_changed(path: Path, result: dict) -> bool:
     return True
 
 
+def discover_songs(page: Page, origin: str) -> None:
+    """TEMP: log how the member Songs page loads its data (structure only, no values)."""
+    mask = lambda v: re.sub(r"[A-Za-z0-9_-]{6,}", "*", v)[:100]
+    def shape(o, d=0):
+        if d > 3: return "…"
+        if isinstance(o, dict): return {k: shape(v, d + 1) for k, v in list(o.items())[:25]}
+        if isinstance(o, list): return [shape(o[0], d + 1), f"x{len(o)}"] if o else []
+        return type(o).__name__
+    def on_resp(r):
+        if r.request.resource_type in ("xhr", "fetch"):
+            ct = r.headers.get("content-type", "")
+            info = f"[songs] XHR {r.request.method} {r.status} {mask(r.url.replace(origin, ''))} {ct[:30]}"
+            if "json" in ct:
+                try: info += f" shape={json.dumps(shape(r.json()))[:600]}"
+                except Exception: pass
+            print(info)
+    page.on("response", on_resp)
+    for path in ("/songs/", "/songs/?search=praise"):
+        goto(page, origin + path)
+        page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
+        html = page.content()
+        print(f"[songs] {path} -> {mask(page.url.replace(origin, ''))} html={len(html)}")
+        for m in re.finditer(r"([A-Z][A-Za-z]+)\.init\(", html):
+            try:
+                obj, _ = json.JSONDecoder().raw_decode(html[m.end():])
+                print(f"[songs] inline {m[1]}.init shape={json.dumps(shape(obj))[:800]}")
+            except ValueError:
+                print(f"[songs] inline {m[1]}.init (not JSON)")
+        hrefs = sorted({mask(h) for h in re.findall(r'href="(/songs/[^"#]*)"', html)})[:15]
+        print(f"[songs] song links: {len(re.findall(r'href=\"/songs/', html))} e.g. {hrefs}")
+        for inp in page.locator("input").all()[:8]:
+            print(f"[songs] input name={inp.get_attribute('name')!r} type={inp.get_attribute('type')!r} placeholder={inp.get_attribute('placeholder')!r}")
+        # Try typing into a search box to see what endpoint it hits.
+        box = page.locator("input[type=search], input[name*=search], input[placeholder*=earch]").first
+        if path == "/songs/" and box.count():
+            box.fill("Praise"); box.press("Enter"); page.wait_for_timeout(3000)
+            print(f"[songs] after search -> {mask(page.url.replace(origin, ''))}")
+    page.remove_listener("response", on_resp)
+
+
 def sync_charts(page: Page, origin: str, services: list[dict]) -> None:
     """Update the bass chart app's encrypted charts. Never fails the set list run."""
     passphrase = os.environ.get("CHARTS_PASSPHRASE", "")
@@ -334,6 +374,8 @@ def main() -> int:
                 (DEBUG / "services.json").write_text(json.dumps(services, indent=1))
             if not args.no_charts:
                 sync_charts(page, origin, services)
+            if os.environ.get("DISCOVER_SONGS") == "1":
+                discover_songs(page, origin)
             browser.close()
         result = build(services, target, name_filter)
     except SetlistError as e:
