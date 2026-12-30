@@ -1,7 +1,7 @@
 {
   "service_date": "2027-01-03",
   "status": "published",
-  "generated_at": "2026-12-28T15:29:24Z",
+  "generated_at": "2026-12-30T11:41:23Z",
   "services": [
     {
       "name": "Sunday 10AM",
@@ -12,21 +12,30 @@
           "title": "Promised Land",
           "artist": null,
           "key": "Eb",
-          "arrangement": "Original Arrangement"
+          "arrangement": "Original Arrangement",
+          "id": "0fd1fbcd-9890-4b64-b3ed-f61ee349e509",
+          "bpm": "122",
+          "time_signature": null
         },
         {
           "order": 2,
           "title": "Jesus Be The Name",
           "artist": null,
           "key": "F",
-          "arrangement": "Original Arrangement"
+          "arrangement": "Original Arrangement",
+          "id": "b6cd6159-4496-449a-9d06-01191ab9395c",
+          "bpm": "64",
+          "time_signature": "4/4"
         },
         {
           "order": 3,
           "title": "I Speak Jesus",
           "artist": null,
           "key": "F",
-          "arrangement": "Original Arrangement"
+          "arrangement": "Original Arrangement",
+          "id": "196db9a8-5eb1-4f08-84d9-7a8253f6cc90",
+          "bpm": "74",
+          "time_signature": "4/4"
         }
       ]
     }

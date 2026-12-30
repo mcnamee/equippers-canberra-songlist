@@ -1,0 +1,120 @@
+{
+ "generated_at": "2026-12-30T11:41:23Z",
+ "songs": {
+  "0fd1fbcd-9890-4b64-b3ed-f61ee349e509": {
+   "title": "Promised Land",
+   "key": "Eb",
+   "chart": null,
+   "pdf": false
+  },
+  "b6cd6159-4496-449a-9d06-01191ab9395c": {
+   "title": "Jesus Be The Name",
+   "key": "F",
+   "chart": null,
+   "pdf": false
+  },
+  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
+   "title": "I Speak Jesus",
+   "key": "F",
+   "chart": null,
+   "pdf": false
+  },
+  "t-hark-the-herald-angels-sing": {
+   "title": "Hark The Herald Angels Sing",
+   "key": "G",
+   "chart": null,
+   "pdf": false
+  },
+  "t-father-s-house": {
+   "title": "FATHER'S HOUSE",
+   "key": "D",
+   "chart": null,
+   "pdf": false
+  },
+  "t-best-part": {
+   "title": "Best Part",
+   "key": null,
+   "chart": null,
+   "pdf": false
+  },
+  "t-worthy-of-it-all": {
+   "title": "Worthy Of It All",
+   "key": "D",
+   "chart": null,
+   "pdf": false
+  },
+  "t-joy-to-the-world": {
+   "title": "Joy To The World",
+   "key": "D",
+   "chart": null,
+   "pdf": false
+  }
+ },
+ "sets": [
+  {
+   "date": "2027-01-03",
+   "status": "published",
+   "services": [
+    {
+     "name": "Sunday 10AM",
+     "start_time": "10:00",
+     "songs": [
+      {
+       "id": "0fd1fbcd-9890-4b64-b3ed-f61ee349e509",
+       "title": "Promised Land",
+       "key": "Eb"
+      },
+      {
+       "id": "b6cd6159-4496-449a-9d06-01191ab9395c",
+       "title": "Jesus Be The Name",
+       "key": "F"
+      },
+      {
+       "id": "196db9a8-5eb1-4f08-84d9-7a8253f6cc90",
+       "title": "I Speak Jesus",
+       "key": "F"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2026-12-20",
+   "status": "published",
+   "services": [
+    {
+     "name": "Sunday 10AM",
+     "start_time": "10:00",
+     "songs": [
+      {
+       "id": "t-hark-the-herald-angels-sing",
+       "title": "Hark The Herald Angels Sing",
+       "key": "G"
+      },
+      {
+       "id": "t-father-s-house",
+       "title": "FATHER'S HOUSE",
+       "key": "D"
+      },
+      {
+       "id": "t-best-part",
+       "title": "Best Part",
+       "key": null
+      },
+      {
+       "id": "t-worthy-of-it-all",
+       "title": "Worthy Of It All",
+       "key": "D"
+      },
+      {
+       "id": "t-joy-to-the-world",
+       "title": "Joy To The World",
+       "key": "D"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "playlists": []
+}
