@@ -346,8 +346,14 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
 
     path = f"/songs/{_slug(title)}/"
     if not open_song(path):
-        page.goto(origin + "/songs/?search=" + quote(title), wait_until="domcontentloaded", timeout=45_000)
+        page.goto(origin + "/songs/", wait_until="domcontentloaded", timeout=45_000)
         page.wait_for_load_state("networkidle", timeout=45_000)
+        box = page.locator("input[type=search]").first
+        if box.count():  # the list filters by XHR as you search
+            with contextlib.suppress(Exception), page.expect_response(lambda r: "keywords=" in r.url, timeout=15_000):
+                box.fill(title.replace("'", " ")); box.press("Enter")
+            page.wait_for_load_state("networkidle", timeout=45_000)
+            page.wait_for_timeout(500)
         rows = page.eval_on_selector_all(
             "table tbody tr", "trs => trs.map(tr => { const a = tr.querySelector('a[href^=\"/songs/\"]');"
             " return a ? [a.getAttribute('href'), (tr.querySelector('td')?.innerText || a.innerText).trim()] : null }).filter(Boolean)")
