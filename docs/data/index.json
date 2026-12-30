@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-30T20:16:11Z",
+ "generated_at": "2026-12-30T20:35:56Z",
  "songs": {
   "lib-best-part": {
    "title": "Best Part",
@@ -10,7 +10,11 @@
    "chart": "cho",
    "pdf": true,
    "source": "pdf",
-   "warnings": []
+   "warnings": [
+    "page 1: read as two columns",
+    "page 2: read as two columns",
+    "page 3: read as two columns"
+   ]
   },
   "31f7c376-8374-4273-8867-26130ad8f9d6": {
    "title": "FATHER'S HOUSE",
@@ -32,7 +36,10 @@
    "chart": "cho",
    "pdf": true,
    "source": "pdf",
-   "warnings": []
+   "warnings": [
+    "page 1: read as two columns",
+    "page 2: read as two columns"
+   ]
   },
   "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
    "title": "I Speak Jesus",
