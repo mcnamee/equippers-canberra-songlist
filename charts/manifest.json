@@ -9,8 +9,8 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "b02417fa24008c29",
-  "updated": "2026-12-30T11:47:21Z"
+  "sig": "eb312efa8981cd25",
+  "updated": "2026-12-30T11:53:18Z"
  },
  "b6cd6159-4496-449a-9d06-01191ab9395c": {
   "title": "Jesus Be The Name",
@@ -22,8 +22,8 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "016bc54d4338ce68",
-  "updated": "2026-12-30T11:47:20Z"
+  "sig": "1fc2e6362076b4d1",
+  "updated": "2026-12-30T11:53:18Z"
  },
  "0fd1fbcd-9890-4b64-b3ed-f61ee349e509": {
   "title": "Promised Land",
@@ -31,11 +31,16 @@
   "bpm": "122",
   "meter": null,
   "arrangement": "Original Arrangement",
-  "chart": null,
+  "chart": "cho",
   "pdf": true,
-  "source": null,
-  "warnings": [],
-  "sig": "95436b8880661863",
-  "updated": "2026-12-30T11:47:20Z"
+  "source": "numbers-pdf",
+  "warnings": [
+   "no key found in the header: add {key: ..} to the .cho file or pass --key",
+   "chord count differs: PDF 160, .cho 156",
+   "no key printed on the numbers PDF - assumed Eb",
+   "converted from a Nashville numbers PDF"
+  ],
+  "sig": "1d74a16726fe478b",
+  "updated": "2026-12-30T11:53:17Z"
  }
 }

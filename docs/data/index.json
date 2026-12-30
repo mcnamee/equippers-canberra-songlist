@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-30T11:47:21Z",
+ "generated_at": "2026-12-30T11:53:18Z",
  "songs": {
   "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
    "title": "I Speak Jesus",
@@ -29,10 +29,15 @@
    "bpm": "122",
    "meter": null,
    "arrangement": "Original Arrangement",
-   "chart": null,
+   "chart": "cho",
    "pdf": true,
-   "source": null,
-   "warnings": []
+   "source": "numbers-pdf",
+   "warnings": [
+    "no key found in the header: add {key: ..} to the .cho file or pass --key",
+    "chord count differs: PDF 160, .cho 156",
+    "no key printed on the numbers PDF - assumed Eb",
+    "converted from a Nashville numbers PDF"
+   ]
   },
   "t-hark-the-herald-angels-sing": {
    "title": "Hark The Herald Angels Sing",
