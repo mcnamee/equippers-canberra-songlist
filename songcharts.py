@@ -43,6 +43,7 @@ MANIFEST = ROOT / "charts" / "manifest.json"
 HISTORY = ROOT / "data" / "history"
 PLAYLISTS = ROOT / "data" / "playlists"
 ITERATIONS = 310_000
+CONVERTER = 2  # bump when conversion improves, so cached songs are converted again
 CHECK = b"equippers-bass-charts"
 
 sys.path.insert(0, str(ROOT / "charts"))
@@ -207,6 +208,65 @@ def extract_pdf(pdf: bytes) -> tuple[str | None, list[str]]:
         return (dst.read_text(encoding="utf-8") if dst.exists() else None), warnings
 
 
+DEG = r"[b#♭♯]?[1-7]"
+NUMCHORD = re.compile(rf"^(\()?({DEG})({skill.QUAL}?)(?:/({DEG}))?(\))?$")
+
+
+def _is_number_chord(t: str) -> bool:
+    m = NUMCHORD.match(t)
+    return bool(m) and bool(m[1]) == bool(m[5]) and t.count("(") == t.count(")")
+
+
+def spell(deg: str, one: str) -> str:
+    """Scale degree ('b7', '4') -> note name in the key whose 1 is `one` (inverse of the skill's degree())."""
+    deg = deg.replace("♭", "b").replace("♯", "#")
+    acc, i = deg[:-1], int(deg[-1]) - 1
+    letter = "CDEFGAB"[("CDEFGAB".index(one[0]) + i) % 7]
+    want = (skill.pitch(one) + skill.MAJOR[i] + (acc == "#") - (acc == "b")) % 12
+    for a in ("", "#", "b"):
+        if skill.pitch(letter + a) == want:
+            return letter + a
+    flat = one in ("F", "Bb", "Eb", "Ab", "Db", "Gb")
+    return ("C Db D Eb E F Gb G Ab A Bb B" if flat else "C C# D D# E F F# G G# A A# B").split()[want]
+
+
+def numbers_to_letters(cho: str, key: str) -> tuple[str, int]:
+    """[4/6] -> [Ab/C] in Eb. Numbers are read from the key's relative major, like the skill writes them."""
+    one = skill.tonic(key, "relative")
+
+    def sub(m):
+        t = m[1]
+        n = NUMCHORD.match(t)
+        if not n or not _is_number_chord(t):
+            return m[0]
+        letters = spell(n[2], one) + n[3] + (f"/{spell(n[4], one)}" if n[4] else "")
+        return f"[({letters})]" if n[1] else f"[{letters}]"
+    out, k = re.subn(r"\[([^*\]][^\]]*)\]", sub, cho)
+    return out, k
+
+
+def extract_numbers_pdf(pdf: bytes, fallback_key: str | None) -> tuple[str | None, list[str]]:
+    """A Nashville-number PDF has the chord-chart layout with numbers in place of letters: read it with the
+    skill's extractor taught to accept numbers as chords, then write the chords out as letters in the key."""
+    original = skill.is_chord
+    skill.is_chord = lambda t: original(t) or _is_number_chord(t)
+    try:
+        cho, warnings = extract_pdf(pdf)
+    finally:
+        skill.is_chord = original
+    if not cho:
+        return None, warnings
+    m = re.search(r"^\{key:\s*(.+?)\}", cho, re.M)
+    key = m[1].strip() if m else fallback_key
+    if not key:
+        return None, warnings + ["numbers chart with no key, can't turn the numbers into chords"]
+    if not m:
+        warnings.append(f"no key printed on the numbers PDF - assumed {key}")
+        cho = _ensure_key(cho, key)
+    cho, _ = numbers_to_letters(cho, key)
+    return cho, warnings + ["converted from a Nashville numbers PDF"]
+
+
 def _ensure_key(cho: str, key: str | None) -> str:
     if re.search(r"^\{key:", cho, re.M) or not key:
         return cho
@@ -260,7 +320,7 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
         title = str(song.get("title")).strip()
         charts = [c for c in song.get("charts") or [] if isinstance(c, dict)]
         sig = hashlib.sha256(json.dumps(
-            [song.get("key"), song.get("arrangement"), sorted((c.get("type"), c.get("name"), str(c.get("data")).split("?")[0]) for c in charts)],
+            [CONVERTER, song.get("key"), song.get("arrangement"), sorted((c.get("type"), c.get("name"), str(c.get("data")).split("?")[0]) for c in charts)],
             default=str).encode()).hexdigest()[:16]
         entry = manifest.get(sid, {})
         entry.update(title=title, key=song.get("key") or None, bpm=str(song.get("bpm") or "") or None,
@@ -287,8 +347,9 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
                         cho, source, warnings = c, "chordpro", w
 
             convert, show = _pick_pdf(charts, song.get("key"))
+            show_pdf = None
             if show:
-                pdf = get(show["data"]).body()
+                pdf = show_pdf = get(show["data"]).body()
                 if pdf[:4] == b"%PDF":
                     _write_json(pdf_path(sid), vault.encrypt(pdf))
                     stored_pdf = True
@@ -305,6 +366,13 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
                               + (f", {len(w)} warning(s)" if w else ""))
                     else:
                         print(f"[charts] {title}: PDF '{convert.get('name')}' had no readable chords")
+            if not cho and show is not None and show is not convert and stored_pdf:
+                c, w = extract_numbers_pdf(show_pdf, song.get("key"))
+                if c and chord_count(c) >= 4:
+                    cho, source, warnings = c, "numbers-pdf", w
+                    print(f"[charts] {title}: numbers PDF '{show.get('name')}' {chord_count(c)} chords")
+                else:
+                    print(f"[charts] {title}: numbers PDF '{show.get('name')}' had no readable numbers")
         except Exception as e:  # one bad song mustn't stop the others (or the set list)
             print(f"[charts] {title}: failed ({_clean_err(e)})")
             continue

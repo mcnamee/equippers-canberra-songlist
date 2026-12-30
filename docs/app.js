@@ -333,7 +333,7 @@
     else {
       const { body, credits } = renderChart(data.cho, one, out);
       const notes = (meta.warnings || []).length
-        ? `<details class="note"><summary>Converted automatically from ${E(meta.source === "pdf" ? "the PDF" : "Elvanto's ChordPro")} - check it against the original</summary><ul>${meta.warnings.map(w => `<li>${E(w)}</li>`).join("")}</ul></details>` : "";
+        ? `<details class="note"><summary>Converted automatically from ${E({ pdf: "the PDF chart", "numbers-pdf": "the Nashville numbers PDF", chordpro: "Elvanto's ChordPro" }[meta.source] || "Elvanto")} - check it against the original</summary><ul>${meta.warnings.map(w => `<li>${E(w)}</li>`).join("")}</ul></details>` : "";
       box.innerHTML = `${notes}<main class="chart">${body}</main><footer class="credits">${credits}</footer>`;
     }
     if ($("#pdf2")) $("#pdf2").onclick = () => openPdf(entry.id).catch(e => toast(e.message));
