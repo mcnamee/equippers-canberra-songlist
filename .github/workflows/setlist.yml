@@ -17,6 +17,10 @@ on:
         description: "Re-convert every chart (ignores the cache; manually fixed charts stay locked)"
         type: boolean
         default: false
+      inspect:
+        description: "Debug: print this song's chart and PDF layout with lyrics masked (title)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -64,6 +68,13 @@ jobs:
           FORCE_CHARTS: ${{ inputs.force_charts && '1' || '' }}
           INPUT_DATE: ${{ inputs.date }}
         run: python setlist.py ${INPUT_DATE:+--date "$INPUT_DATE"}
+
+      - name: Inspect a chart (lyrics masked)
+        if: ${{ inputs.inspect != '' }}
+        env:
+          CHARTS_PASSPHRASE: ${{ secrets.CHARTS_PASSPHRASE }}
+          SONG: ${{ inputs.inspect }}
+        run: python songcharts.py inspect "$SONG"
 
       - name: Commit if changed
         run: |

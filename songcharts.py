@@ -571,6 +571,46 @@ def rotate(old: str, new: str) -> int:
     return len(files)
 
 
+_KEEP = re.compile(r"^(?:intro|verse|chorus|pre|bridge|tag|outro|ending|interlude|instrumental|turnaround|vamp|"
+                   r"refrain|coda|key|tempo|bpm|capo|add|sus|maj|min|dim|aug|no|omit|x\d+|\d+x)\W*$", re.I)
+
+
+def _mask(text: str) -> str:
+    """Hide lyric words for public logs; keep chords, marks, section words and anything with a digit."""
+    def one(w):
+        core = w.strip("()[]{}.,:;!?\"'")
+        if not core or skill.is_chord(core) or skill.MARK.match(w) or _KEEP.match(core) or re.search(r"\d", w):
+            return w
+        return re.sub(r"[A-Za-z]", "x", w)
+    return re.sub(r"\S+", lambda m: one(m[0]), text)
+
+
+def inspect(vault: Vault, sid: str, entry: dict) -> None:
+    """Print a song's chart and its PDF's raw lines with lyrics masked, to debug a conversion."""
+    print({k: entry.get(k) for k in ("title", "key", "source", "warnings", "locked")})
+    if song_path(sid).exists():
+        print("---- .cho (lyrics masked)")
+        for line in load_cho(vault, sid).splitlines():
+            d = re.match(r"^\{(\w+):\s*(.*)\}$", line)
+            if d:
+                show = d[1] in ("section", "comment", "key", "tempo", "time")
+                print(f"{{{d[1]}: {_mask(d[2]) if show else '…'}}}")
+                continue
+            print(re.sub(r"(\[[^\]]*\])|([^\[]+)", lambda m: m[1] or _mask(m[2]), line))
+    if pdf_path(sid).exists():
+        import pdfplumber
+        print("---- PDF lines: y, x, size, flags | text (lyrics masked) | chord line?")
+        with pdfplumber.open(io.BytesIO(vault.decrypt(json.loads(pdf_path(sid).read_text())))) as pdf:
+            for n, page in enumerate(pdf.pages):
+                print(f"== page {n + 1} ({page.width:.0f}x{page.height:.0f})")
+                for l in skill.to_lines(skill.page_words(page)):
+                    fonts = {w["fontname"].split("+")[-1] for w in l["words"]}
+                    flags = ("B" if l["bold"] else "") + ("I" if any(re.search("italic|oblique", f, re.I) for f in fonts) else "")
+                    words = "  ".join(f"{_mask(w['text'])}@{w['x0']:.0f}" for w in l["words"])
+                    print(f"{l['bottom']:6.1f} {l['x0']:5.0f} {l['size']:4.1f} {flags:2} | {words} | "
+                          f"{'CHORDS' if skill.read_tokens(l) else ''}{' SECTION' if skill.SECTION.match(l['text']) else ''}")
+
+
 def _passphrase() -> str:
     with contextlib.suppress(ImportError):
         from dotenv import load_dotenv
@@ -586,7 +626,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list"); sub.add_parser("build")
     sub.add_parser("rotate", help="re-encrypt everything: CHARTS_PASSPHRASE -> CHARTS_PASSPHRASE_NEW")
-    for c in ("show", "edit", "unlock"):
+    for c in ("show", "edit", "unlock", "inspect"):
         sub.add_parser(c).add_argument("song")
     imp = sub.add_parser("import"); imp.add_argument("song"); imp.add_argument("file")
     a = ap.parse_args()
@@ -610,6 +650,8 @@ def main() -> None:
     vault = Vault(_passphrase())
     if a.cmd == "show":
         print(load_cho(vault, sid)); return
+    if a.cmd == "inspect":
+        inspect(vault, sid, m[sid]); return
     if a.cmd == "edit":
         with tempfile.NamedTemporaryFile("w+", suffix=".cho", delete=False, encoding="utf-8") as t:
             t.write(load_cho(vault, sid) if song_path(sid).exists() else f"{{title: {m[sid]['title']}}}\n{{key: {m[sid].get('key') or ''}}}\n")
