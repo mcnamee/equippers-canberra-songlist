@@ -319,6 +319,19 @@ def library_requests() -> list[dict]:
     return out
 
 
+def past_set_requests() -> list[dict]:
+    """Songs from past sets (data/history), newest first, so each gets a chart too."""
+    out, seen = [], set()
+    for f in sorted(HISTORY.glob("*.json"), reverse=True):
+        for svc in json.loads(f.read_text()).get("services", []):
+            for x in svc.get("songs", []):
+                t = str(x.get("title") or "").strip()
+                if t and t.lower() not in seen:
+                    seen.add(t.lower())
+                    out.append({"title": t, "key": x.get("key"), "past": True})
+    return out
+
+
 def find_library_song(page, origin: str, req: dict) -> dict | None:
     """Find a song in Elvanto's member Songs area and describe it like a roster plan song."""
     from urllib.parse import parse_qs, quote, urlparse as up
@@ -364,11 +377,15 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
             if isinstance(song, dict) and song.get("id") and song.get("title"):
                 songs.setdefault(str(song["id"]), song)
     print(f"[charts] {len(songs)} song(s) in upcoming services")
-    for req in library_requests():
-        known = next((k for k, v in manifest.items() if v.get("title", "").lower() == req["title"].strip().lower()
+    listed = {r["title"].strip().lower() for r in library_requests()}
+    for req in library_requests() + [r for r in past_set_requests() if r["title"].lower() not in listed]:
+        want = req["title"].strip().lower()
+        known = next((k for k, v in manifest.items() if v.get("title", "").strip().lower() == want
                       and v.get("library")), None)
-        if any(s.get("title", "").strip().lower() == req["title"].strip().lower() for s in songs.values()):
+        if any(s.get("title", "").strip().lower() == want for s in songs.values()):
             continue  # it's in a set already
+        if req.get("past") and not force and any(v.get("title", "").strip().lower() == want for v in manifest.values()):
+            continue  # past-set song already looked up once
         try:
             found = find_library_song(page, origin, req)
         except Exception as e:

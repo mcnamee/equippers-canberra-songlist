@@ -40,6 +40,8 @@ List titles in `data/library.json`:
 
 Each run finds them in Elvanto's Songs area and converts their PDF charts.
 
+Songs from past sets get charts automatically too: each run looks up any past-set song that hasn't been looked up yet, using the key it was played in. Run with **force_charts** to look them all up again.
+
 ## Playlists
 
 Add `data/playlists/<name>.json`:
