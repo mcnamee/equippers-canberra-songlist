@@ -13,6 +13,20 @@
   "sig": "4a354744083b365d",
   "updated": "2026-12-30T20:06:23Z"
  },
+ "417f9684-9cd2-4eff-b317-b9d4c825c7e0": {
+  "title": "Hark The Herald Angels Sing",
+  "key": "G",
+  "bpm": null,
+  "meter": null,
+  "arrangement": null,
+  "library": true,
+  "chart": "cho",
+  "pdf": true,
+  "source": "pdf",
+  "warnings": [],
+  "sig": "e4d1e99c30e5b66e",
+  "updated": "2026-12-30T20:09:14Z"
+ },
  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
   "title": "I Speak Jesus",
   "key": "F",

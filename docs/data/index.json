@@ -1,9 +1,20 @@
 {
- "generated_at": "2026-12-30T20:06:25Z",
+ "generated_at": "2026-12-30T20:09:14Z",
  "songs": {
   "lib-best-part": {
    "title": "Best Part",
    "key": "B",
+   "bpm": null,
+   "meter": null,
+   "arrangement": null,
+   "chart": "cho",
+   "pdf": true,
+   "source": "pdf",
+   "warnings": []
+  },
+  "417f9684-9cd2-4eff-b317-b9d4c825c7e0": {
+   "title": "Hark The Herald Angels Sing",
+   "key": "G",
    "bpm": null,
    "meter": null,
    "arrangement": null,
@@ -83,12 +94,6 @@
    "source": "pdf",
    "warnings": []
   },
-  "t-hark-the-herald-angels-sing": {
-   "title": "Hark The Herald Angels Sing",
-   "key": "G",
-   "chart": null,
-   "pdf": false
-  },
   "t-father-s-house": {
    "title": "FATHER'S HOUSE",
    "key": "D",
@@ -139,7 +144,7 @@
      "start_time": "10:00",
      "songs": [
       {
-       "id": "t-hark-the-herald-angels-sing",
+       "id": "417f9684-9cd2-4eff-b317-b9d4c825c7e0",
        "title": "Hark The Herald Angels Sing",
        "key": "G"
       },
