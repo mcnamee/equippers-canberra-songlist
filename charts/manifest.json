@@ -14,9 +14,9 @@
    "page 2: read as two columns",
    "page 3: read as two columns"
   ],
-  "sig": "a191c63aebb2afcd",
-  "updated": "2026-12-30T20:35:55Z",
-  "conv": 3
+  "sig": "59e09a814c1dbde2",
+  "updated": "2026-12-30T20:38:51Z",
+  "conv": 4
  },
  "31f7c376-8374-4273-8867-26130ad8f9d6": {
   "title": "FATHER'S HOUSE",
@@ -29,9 +29,9 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "07685598ef2779ea",
-  "updated": "2026-12-30T20:35:49Z",
-  "conv": 3
+  "sig": "222234610779b336",
+  "updated": "2026-12-30T20:38:44Z",
+  "conv": 4
  },
  "417f9684-9cd2-4eff-b317-b9d4c825c7e0": {
   "title": "Hark The Herald Angels Sing",
@@ -47,9 +47,9 @@
    "page 1: read as two columns",
    "page 2: read as two columns"
   ],
-  "sig": "8e20f31cc21dc26c",
-  "updated": "2026-12-30T20:35:48Z",
-  "conv": 3
+  "sig": "4826eb55fcdb328c",
+  "updated": "2026-12-30T20:38:43Z",
+  "conv": 4
  },
  "196db9a8-5eb1-4f08-84d9-7a8253f6cc90": {
   "title": "I Speak Jesus",
@@ -61,8 +61,9 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "f47ef603251ace62",
-  "updated": "2026-12-30T20:34:00Z"
+  "sig": "3a60e82f3145a31e",
+  "updated": "2026-12-30T20:38:40Z",
+  "conv": 4
  },
  "b6cd6159-4496-449a-9d06-01191ab9395c": {
   "title": "Jesus Be The Name",
@@ -74,8 +75,9 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "b497b5b648294fe2",
-  "updated": "2026-12-30T20:34:00Z"
+  "sig": "f6527ed477d1b0cf",
+  "updated": "2026-12-30T20:38:40Z",
+  "conv": 4
  },
  "d70a61bb-6ea9-4078-adee-5567605f529a": {
   "title": "Praise",
@@ -88,8 +90,9 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "ed6563df8addec8e",
-  "updated": "2026-12-30T20:34:01Z"
+  "sig": "fd39a5b26df95faf",
+  "updated": "2026-12-30T20:38:41Z",
+  "conv": 4
  },
  "0fd1fbcd-9890-4b64-b3ed-f61ee349e509": {
   "title": "Promised Land",
@@ -106,8 +109,9 @@
    "no key printed on the numbers PDF - assumed Eb",
    "converted from a Nashville numbers PDF"
   ],
-  "sig": "088e165dee7cde24",
-  "updated": "2026-12-30T20:33:59Z"
+  "sig": "41caac6d4960ee63",
+  "updated": "2026-12-30T20:38:39Z",
+  "conv": 4
  },
  "6243e7b4-9eb2-4425-9512-caa5a02e83c9": {
   "title": "Washed",
@@ -120,8 +124,9 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "cb4fcf87601c15b9",
-  "updated": "2026-12-30T20:34:01Z"
+  "sig": "71aa4034aa5f02b7",
+  "updated": "2026-12-30T20:38:41Z",
+  "conv": 4
  },
  "f9194ccd-45e8-4039-8054-9e427f802546": {
   "title": "Worthy Of It All",
@@ -134,8 +139,8 @@
   "pdf": true,
   "source": "pdf",
   "warnings": [],
-  "sig": "3026360ffbd44385",
-  "updated": "2026-12-30T20:35:56Z",
-  "conv": 3
+  "sig": "9a1e85c49fbee609",
+  "updated": "2026-12-30T20:38:52Z",
+  "conv": 4
  }
 }
