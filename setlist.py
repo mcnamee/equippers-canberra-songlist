@@ -220,13 +220,13 @@ def _log_keys(kind: str, d: dict) -> None:
         _seen_keys.add(sig)
         nested = {k: sorted(v) for k, v in d.items() if isinstance(v, dict)}
         print(f"[fields] {kind} keys: {sorted(d)} nested: {nested}")
-    # TEMP discovery: shape of chart/file entries (names, types and URL hosts only).
+    # TEMP discovery: shape of chart/file entries (values masked).
+    mask = lambda v: re.sub(r"[A-Za-z0-9_-]{6,}", "*", v)[:80] if isinstance(v, str) else type(v).__name__
     for coll in ("charts", "files"):
         for f in d.get(coll) or []:
             if isinstance(f, dict):
-                hosts = {k: urlparse(v).netloc for k, v in f.items() if isinstance(v, str) and v.startswith("http")}
-                ext = {k: v.rsplit(".", 1)[-1][:5] for k, v in f.items() if k in ("name", "filename") and isinstance(v, str)}
-                print(f"[fields] {kind}.{coll} keys: {sorted(f)} type: {f.get('type')!r} url hosts: {hosts} ext: {ext}")
+                print(f"[fields] {kind}.{coll} type={f.get('type')!r} name={f.get('name')!r} data={mask(f.get('data'))!r} "
+                      f"download={mask(f.get('download'))!r} data_len={len(str(f.get('data') or ''))}")
 
 
 def build(services: list[dict], target: date, name_filter: str | None) -> dict:
