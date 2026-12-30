@@ -450,8 +450,10 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
                       and v.get("library")), None)
         if any(s.get("title", "").strip().lower() == want for s in songs.values()):
             continue  # it's in a set already
-        if req.get("past") and not force and any(v.get("title", "").strip().lower() == want for v in manifest.values()):
-            continue  # past-set song already looked up once
+        if req.get("past") and not force and any(v.get("title", "").strip().lower() == want
+                                                 and (v.get("conv") == CONVERTER or v.get("locked") or not v.get("pdf"))
+                                                 for v in manifest.values()):
+            continue  # past-set song already converted with this version of the converter
         try:
             found = find_library_song(page, origin, req)
         except Exception as e:
@@ -542,7 +544,7 @@ def sync(page, origin: str, services: list[dict], passphrase: str, force: bool =
             song_path(sid).unlink()
         if not stored_pdf and pdf_path(sid).exists():
             pdf_path(sid).unlink()
-        entry.update(chart="cho" if cho else None, pdf=stored_pdf, source=source, warnings=warnings, sig=sig,
+        entry.update(chart="cho" if cho else None, pdf=stored_pdf, source=source, warnings=warnings, sig=sig, conv=CONVERTER,
                      updated=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         if not cho:
             print(f"[charts] {title}: no number chart" + (" (PDF stored)" if stored_pdf else ""))
