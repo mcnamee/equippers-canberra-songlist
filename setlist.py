@@ -267,42 +267,44 @@ def write_if_changed(path: Path, result: dict) -> bool:
 
 
 def discover_songs(page: Page, origin: str) -> None:
-    """TEMP: log how the member Songs page loads its data (structure only, no values)."""
-    mask = lambda v: re.sub(r"[A-Za-z0-9_-]{6,}", "*", v)[:100]
+    """TEMP: log how a song is found and what its page offers (titles and structure only)."""
+    from urllib.parse import parse_qs
+    mask = lambda v: re.sub(r"[0-9a-f]{8}-[0-9a-f-]{27,}|[A-Za-z0-9_-]{20,}", "*", v)[:110]
     def shape(o, d=0):
         if d > 3: return "…"
-        if isinstance(o, dict): return {k: shape(v, d + 1) for k, v in list(o.items())[:25]}
+        if isinstance(o, dict): return {k: shape(v, d + 1) for k, v in list(o.items())[:30]}
         if isinstance(o, list): return [shape(o[0], d + 1), f"x{len(o)}"] if o else []
         return type(o).__name__
     def on_resp(r):
-        if r.request.resource_type in ("xhr", "fetch"):
-            ct = r.headers.get("content-type", "")
-            info = f"[songs] XHR {r.request.method} {r.status} {mask(r.url.replace(origin, ''))} {ct[:30]}"
-            if "json" in ct:
-                try: info += f" shape={json.dumps(shape(r.json()))[:600]}"
-                except Exception: pass
-            print(info)
+        u = r.url.replace(origin, "")
+        if r.request.resource_type in ("xhr", "fetch") and u.startswith("/"):
+            print(f"[songs] XHR {r.request.method} {urlparse(u).path} params={sorted(parse_qs(urlparse(u).query))} {r.headers.get('content-type','')[:25]}")
     page.on("response", on_resp)
-    for path in ("/songs/", "/songs/?search=praise"):
-        goto(page, origin + path)
-        page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
-        html = page.content()
-        print(f"[songs] {path} -> {mask(page.url.replace(origin, ''))} html={len(html)}")
-        for m in re.finditer(r"([A-Z][A-Za-z]+)\.init\(", html):
-            try:
-                obj, _ = json.JSONDecoder().raw_decode(html[m.end():])
-                print(f"[songs] inline {m[1]}.init shape={json.dumps(shape(obj))[:800]}")
-            except ValueError:
-                print(f"[songs] inline {m[1]}.init (not JSON)")
-        hrefs = sorted({mask(h) for h in re.findall(r'href="(/songs/[^"#]*)"', html)})[:15]
-        print(f"[songs] song links: {len(re.findall(r'href=\"/songs/', html))} e.g. {hrefs}")
-        for inp in page.locator("input").all()[:8]:
-            print(f"[songs] input name={inp.get_attribute('name')!r} type={inp.get_attribute('type')!r} placeholder={inp.get_attribute('placeholder')!r}")
-        # Try typing into a search box to see what endpoint it hits.
-        box = page.locator("input[type=search], input[name*=search], input[placeholder*=earch]").first
-        if path == "/songs/" and box.count():
-            box.fill("Praise"); box.press("Enter"); page.wait_for_timeout(3000)
-            print(f"[songs] after search -> {mask(page.url.replace(origin, ''))}")
+    goto(page, origin + "/songs/?search=Praise")
+    page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
+    rows = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim().slice(0, 60)])")
+    hits = [(h, t) for h, t in rows if re.match(r"^/songs/[^/?#]+/$", h or "") and h != "/songs/free/"]
+    print(f"[songs] results: {[(mask(h), t) for h, t in hits][:15]}")
+    rows_tr = page.locator("table tbody tr")
+    print(f"[songs] table rows: {rows_tr.count()} first row cells: {[c[:40] for c in rows_tr.first.locator('td').all_inner_texts()] if rows_tr.count() else None}")
+    pick = next((h for h, t in hits if t.lower().split("\n")[0].strip() == "praise"), hits[0][0] if hits else None)
+    if not pick:
+        return
+    goto(page, origin + pick)
+    page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT)
+    html = page.content()
+    print(f"[songs] song page {mask(page.url.replace(origin, ''))} title={page.title()!r} html={len(html)}")
+    for m in re.finditer(r"([A-Z][A-Za-z]+)\.init\(", html):
+        try:
+            obj, _ = json.JSONDecoder().raw_decode(html[m.end():])
+            print(f"[songs] inline {m[1]}.init shape={json.dumps(shape(obj))[:1500]}")
+        except ValueError:
+            pass
+    links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim().slice(0, 40)])")
+    for h, t in links:
+        if h and re.search(r"file|pdf|chord|arrangement|songs/", h, re.I):
+            print(f"[songs] link {mask(h)!r} text={t!r}")
+    print(f"[songs] headings: {[x[:50] for x in page.locator('h1,h2,h3,h4,.nav-tabs a,[role=tab]').all_inner_texts()][:30]}")
     page.remove_listener("response", on_resp)
 
 
