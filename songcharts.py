@@ -60,13 +60,16 @@ def _b64(b: bytes) -> str:
 class Vault:
     """PBKDF2-SHA256 -> AES-256-GCM, matching the browser's WebCrypto code in docs/app.js."""
 
-    def __init__(self, passphrase: str, create: bool = False):
+    def __init__(self, passphrase: str, create: bool = False, fresh: bool = False):
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
         path = OUT / "crypto.json"
-        if path.exists():
+        self.params = None
+        if fresh:  # new salt, written only by save_params() (passphrase change)
+            params = {"v": 1, "salt": _b64(os.urandom(16)), "iterations": ITERATIONS}
+        elif path.exists():
             params = json.loads(path.read_text())
         elif create:
             params = {"v": 1, "salt": _b64(os.urandom(16)), "iterations": ITERATIONS}
@@ -75,7 +78,10 @@ class Vault:
         kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=base64.b64decode(params["salt"]),
                          iterations=params["iterations"])
         self.aes = AESGCM(kdf.derive(passphrase.encode()))
-        if "check" in params:
+        if fresh:
+            params["check"] = self.encrypt(CHECK)
+            self.params = params
+        elif "check" in params:
             try:
                 assert self.decrypt(params["check"]) == CHECK
             except Exception:
@@ -84,6 +90,9 @@ class Vault:
             params["check"] = self.encrypt(CHECK)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(params, indent=1) + "\n")
+
+    def save_params(self) -> None:
+        _write_json(OUT / "crypto.json", self.params)
 
     def encrypt(self, data: bytes) -> dict:
         iv = os.urandom(12)
@@ -506,6 +515,31 @@ def _find(manifest: dict, q: str) -> str:
     return hits[0]
 
 
+def rotate(old: str, new: str) -> int:
+    """Re-encrypt every chart and PDF with a new passphrase. All-or-nothing: everything is
+    decrypted first, and nothing is written unless every file decrypts with the old passphrase."""
+    if not new or len(new) < 8:
+        raise SystemExit("The new passphrase must be at least 8 characters")
+    if new == old:
+        raise SystemExit("The new passphrase is the same as the current one")
+    src = Vault(old)  # exits if the old passphrase is wrong
+    files = sorted((OUT / "songs").glob("*.json")) + sorted((OUT / "pdf").glob("*.json"))
+    plain = {}
+    for f in files:
+        try:
+            plain[f] = src.decrypt(json.loads(f.read_text()))
+        except Exception:
+            raise SystemExit(f"Couldn't decrypt {f.relative_to(ROOT)} with the current passphrase - nothing changed")
+    dst = Vault(new, fresh=True)
+    for f, data in plain.items():
+        _write_json(f, dst.encrypt(data))
+    dst.save_params()
+    Vault(new)  # read back: the new crypto.json must accept the new passphrase
+    for f in files:
+        assert dst.decrypt(json.loads(f.read_text())) == plain[f]
+    return len(files)
+
+
 def _passphrase() -> str:
     with contextlib.suppress(ImportError):
         from dotenv import load_dotenv
@@ -520,12 +554,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list"); sub.add_parser("build")
+    sub.add_parser("rotate", help="re-encrypt everything: CHARTS_PASSPHRASE -> CHARTS_PASSPHRASE_NEW")
     for c in ("show", "edit", "unlock"):
         sub.add_parser(c).add_argument("song")
     imp = sub.add_parser("import"); imp.add_argument("song"); imp.add_argument("file")
     a = ap.parse_args()
     m = load_manifest()
 
+    if a.cmd == "rotate":
+        n = rotate(_passphrase(), os.environ.get("CHARTS_PASSPHRASE_NEW", ""))
+        print(f"Re-encrypted {n} file(s) with the new passphrase. Now set CHARTS_PASSPHRASE to it."); return
     if a.cmd == "build":
         build_index(); print("docs/data/index.json rebuilt"); return
     if a.cmd == "list":

@@ -1,7 +1,8 @@
 /* Offline support for Sunday mornings with no signal.
    App files and charts: served from cache, refreshed in the background.
-   The song index: network first (so new sets show up), cache if offline. */
-const CACHE = "bass-charts-v5";
+   The song index, the passphrase check and any request the app marks no-cache:
+   network first (so new sets and a changed passphrase show up), cache if offline. */
+const CACHE = "bass-charts-v6";
 const SHELL = ["./", "index.html", "app.css", "app.js", "chords.js", "manifest.webmanifest", "icon.svg", "data/crypto.json"];
 
 self.addEventListener("install", e => {
@@ -18,7 +19,7 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET" || url.origin !== location.origin) return;
   const key = url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
 
-  if (key.endsWith("/data/index.json")) {
+  if (key.endsWith("/data/index.json") || key.endsWith("/data/crypto.json") || req.cache === "no-cache") {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       try {

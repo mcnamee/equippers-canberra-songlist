@@ -40,3 +40,15 @@ python setlist.py
 ```
 
 `.env` and `debug/` are gitignored. Never commit them: they contain credentials or personal data.
+
+## Changing the charts passphrase
+
+1. Add a repo secret `CHARTS_PASSPHRASE_NEW` with the new passphrase (at least 8 characters).
+2. Actions → **Change passphrase** → **Run workflow**. Every chart and PDF is re-encrypted and committed. If any file fails, nothing changes.
+3. Copy the new passphrase into `CHARTS_PASSPHRASE`, then delete `CHARTS_PASSPHRASE_NEW`. Do this straight away: until you do, scheduled runs can't update charts.
+
+Each device asks for the new passphrase the next time it opens a chart. Charts it hasn't downloaded since the change won't open offline until it's online again.
+
+Copies already in the repo's git history stay readable with the old passphrase, so a change protects new and updated charts, not past ones.
+
+Locally, the same thing is `CHARTS_PASSPHRASE=old CHARTS_PASSPHRASE_NEW=new python songcharts.py rotate`.

@@ -41,7 +41,7 @@
   /* ---------------- crypto ---------------- */
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   async function deriveKey(pass) {
-    const p = await getJSON("data/crypto.json");
+    const p = await getJSON("data/crypto.json", true);
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(p.salt), iterations: p.iterations, hash: "SHA-256" },
       base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
@@ -72,20 +72,32 @@
       input.focus();
     });
   }
+  /* Fetch and decrypt a file. If it won't decrypt, the passphrase may have been changed:
+     re-fetch it past the offline cache, then re-check the passphrase (asking for the new one if needed). */
+  async function openFile(path) {
+    try { return await decrypt(await getJSON(path)); } catch {}
+    const blob = await getJSON(path, true);
+    try { return await decrypt(blob); } catch {}
+    KEY = null; songCache.clear();
+    if (!(await unlock())) return null;
+    return decrypt(await getJSON(path, true));
+  }
   async function songData(id) {
     if (songCache.has(id)) return songCache.get(id);
     const meta = INDEX.songs[id];
     if (!meta || !meta.chart) return null;
     if (!(await unlock())) return { locked: true };
-    const blob = await getJSON(`data/songs/${encodeURIComponent(id)}.json`);
-    const data = JSON.parse(new TextDecoder().decode(await decrypt(blob)));
+    const buf = await openFile(`data/songs/${encodeURIComponent(id)}.json`);
+    if (!buf) return { locked: true };
+    const data = JSON.parse(new TextDecoder().decode(buf));
     songCache.set(id, data);
     return data;
   }
   async function openPdf(id) {
     if (!(await unlock())) return;
-    const blob = await getJSON(`data/pdf/${encodeURIComponent(id)}.json`);
-    const url = URL.createObjectURL(new Blob([await decrypt(blob)], { type: "application/pdf" }));
+    const buf = await openFile(`data/pdf/${encodeURIComponent(id)}.json`);
+    if (!buf) return;
+    const url = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }));
     window.open(url, "_blank") || (location.href = url);
   }
 

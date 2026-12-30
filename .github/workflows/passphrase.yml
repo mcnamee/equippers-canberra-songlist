@@ -1,0 +1,50 @@
+name: Change passphrase
+
+# 1. Add a repo secret CHARTS_PASSPHRASE_NEW with the new passphrase.
+# 2. Run this workflow (Actions > Change passphrase > Run workflow).
+# 3. Copy the new passphrase into CHARTS_PASSPHRASE, then delete CHARTS_PASSPHRASE_NEW.
+# Every chart and PDF is re-encrypted; nothing is committed unless all of them succeed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: setlist # never at the same time as a scheduled set list run
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Re-encrypt charts
+        env:
+          CHARTS_PASSPHRASE: ${{ secrets.CHARTS_PASSPHRASE }}
+          CHARTS_PASSPHRASE_NEW: ${{ secrets.CHARTS_PASSPHRASE_NEW }}
+        run: |
+          if [ -z "$CHARTS_PASSPHRASE_NEW" ]; then
+            echo "::error::Add a repo secret CHARTS_PASSPHRASE_NEW with the new passphrase first."
+            exit 1
+          fi
+          python songcharts.py rotate
+
+      - name: Commit
+        run: |
+          git add docs/data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Change charts passphrase"
+          git push
+          echo "::notice::Done. Now set CHARTS_PASSPHRASE to the new passphrase and delete CHARTS_PASSPHRASE_NEW - until then, scheduled runs can't update charts."
