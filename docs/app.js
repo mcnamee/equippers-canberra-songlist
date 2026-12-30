@@ -1,4 +1,4 @@
-/* Bass charts: Sunday sets, playlists and a song library, rendered as number charts.
+/* Sunday Setlist: Sunday sets, playlists and a song library, rendered as number charts.
    Charts are AES-GCM encrypted (they carry licensed lyrics); the passphrase is entered
    once per device. Everything is static - GitHub Pages serves it, a service worker
    keeps it working without signal. */
@@ -265,7 +265,7 @@
     try {
       if (!INDEX) await loadIndex();
     } catch (e) {
-      app.innerHTML = `<div class="wrap"><h1>Bass charts</h1><p class="err">Couldn't load the song index (${E(e.message)}).</p></div>`;
+      app.innerHTML = `<div class="wrap"><h1>Sunday Setlist</h1><p class="err">Couldn't load the song index (${E(e.message)}).</p></div>`;
       return;
     }
     if (parts[0] === "song" && parts[1]) {
@@ -307,7 +307,7 @@
     const up = upcoming();
     const past = INDEX.sets.filter(s => s !== up && s.services.some(v => v.songs.length));
     app.innerHTML = `<div class="wrap home">
-      <h1>Bass charts</h1><p class="sub">Equippers Canberra</p>
+      <h1>Sunday Setlist</h1><p class="sub">Equippers Canberra</p>
       ${up ? setCard(up, true) : `<p class="sub">No sets yet.</p>`}
       ${INDEX.playlists.length ? `<h3>Playlists</h3><ul class="list">${INDEX.playlists.map(p => `<li><a href="#/pl/${E(p.slug)}">${E(p.name)}<span class="k">${p.songs.length} songs</span></a></li>`).join("")}</ul>` : ""}
       ${past.length ? `<h3>Past sets</h3><ul class="list">${past.map(s => `<li><a href="#/set/${s.date}/0">${E(fmtDate(s.date))}<span class="k">${s.services.reduce((n, v) => n + v.songs.length, 0)} songs</span></a></li>`).join("")}</ul>` : ""}

@@ -45,7 +45,7 @@ Logs in headed, visits the services pages, flags links that mention the upcoming
 
 After the automated pass it drops into manual mode: click through to the service's song list in the browser and press Enter at the terminal to snapshot each page; `q` to finish.
 
-## Bass chart app (`docs/`)
+## Sunday Setlist app (`docs/`)
 
 A phone/tablet web app for playing along live: each Sunday's set, playlists and a song library, shown as bass number charts (Nashville numbers) using the same rules as the chord-chart-to-numbers skill.
 
