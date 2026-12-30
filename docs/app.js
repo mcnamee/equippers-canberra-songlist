@@ -20,6 +20,7 @@
     fs: +store.get("fs", 20),
     theme: store.get("theme", "dark"),
     tools: store.get("tools") === "1",
+    simple: store.get("simple") === "1",
   };
   root.dataset.theme = settings.theme;
 
@@ -170,11 +171,26 @@
     }
     return { meta, subs, foot, secs };
   }
+  /* Simplified view: a short lyric cue in a fixed-width column, then just the numbers. */
+  function simpleHtml(line, off, one, out) {
+    const bars = "|:‖".includes(line[0]);
+    const nums = [];
+    for (const m of line.matchAll(/\[([^\]]*)\]|[|:‖]+/g)) {
+      if (m[1] != null) nums.push(tagHtml(m[1], one, out, off + m.index));
+      else if (bars && nums.length) nums.push(`<span class="d">|</span>`);
+    }
+    while (nums.length && nums[nums.length - 1].includes('class="d"')) nums.pop();
+    if (!nums.length) return "";
+    const words = bars ? [] : line.replace(/\[[^\]]*\]/g, "").replace(/[^\w'’\s-]/g, "").split(/\s+/).filter(Boolean);
+    const cue = words.slice(0, 3).join(" ") + (words.length > 3 ? "…" : "");
+    return `<p class="sl"><span class="cue">${E(cue)}</span><span class="sn">${nums.join("")}</span></p>`;
+  }
   const titleCase = s => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
-  function renderChart(cho, one, out) {
+  function renderChart(cho, one, out, simple) {
     const { secs, subs, foot } = parseCho(cho);
     const body = secs.map(([name, cue, lines]) => {
-      const h = lines.map(([l, off]) => ("|:‖".includes(l[0]) ? barsHtml(l, off, one, out) : lyricHtml(l, off, one, out))).join("");
+      const h = lines.map(([l, off]) => simple ? simpleHtml(l, off, one, out)
+        : "|:‖".includes(l[0]) ? barsHtml(l, off, one, out) : lyricHtml(l, off, one, out)).join("");
       const t = name ? `<h2 class="sec">${E(titleCase(name))}${cue ? ` <em>${E(cue)}</em>` : ""}</h2>` : "";
       return `<section>${t}${h}</section>`;
     }).join("\n");
@@ -340,6 +356,7 @@
       <div class="tools" id="tools" ${settings.tools ? "" : "hidden"}>
         <button id="full" aria-pressed="${settings.full}">Full chords</button>
         <button id="letters" aria-pressed="${settings.letters}">Letters</button>
+        <button id="simple" aria-pressed="${settings.simple}">Simple</button>
         <button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Bigger text">A+</button>
         <button id="keybtn">Key</button>
         <button id="editbtn" aria-pressed="false">Edit chords</button>
@@ -357,6 +374,7 @@
     $("#tools-btn").onclick = e => { settings.tools = !settings.tools; store.set("tools", settings.tools ? 1 : 0); $("#tools").hidden = !settings.tools; e.currentTarget.setAttribute("aria-pressed", settings.tools); };
     $("#full").onclick = () => { settings.full = !settings.full; store.set("full", settings.full ? 1 : 0); applySettings(); };
     $("#letters").onclick = () => { settings.letters = !settings.letters; store.set("letters", settings.letters ? 1 : 0); applySettings(); };
+    $("#simple").onclick = e => { settings.simple = !settings.simple; store.set("simple", settings.simple ? 1 : 0); e.currentTarget.setAttribute("aria-pressed", settings.simple); view?.paint?.(); };
     $("#smaller").onclick = () => { settings.fs = Math.max(14, settings.fs - 2); store.set("fs", settings.fs); applySettings(); };
     $("#bigger").onclick = () => { settings.fs = Math.min(34, settings.fs + 2); store.set("fs", settings.fs); applySettings(); };
     $("#theme").onclick = e => { settings.theme = settings.theme === "dark" ? "light" : "dark"; store.set("theme", settings.theme); root.dataset.theme = settings.theme; e.currentTarget.textContent = settings.theme === "dark" ? "Light" : "Dark"; };
@@ -397,15 +415,16 @@
       $("#editbtn").hidden = !original;
       if (!original) return;
       const cho = ov.cho || original;
-      const { body, credits } = renderChart(cho, one, out);
+      const { body, credits } = renderChart(cho, one, out, settings.simple);
       const stale = ov.cho && ov.base !== hash(original)
         ? `<p class="note">The chart was updated since you changed chords here. <button id="usenew">Use the updated chart</button></p>` : "";
       const notes = (meta.warnings || []).length
         ? `<details class="note"><summary>Converted automatically from ${E({ pdf: "the PDF chart", "numbers-pdf": "the Nashville numbers PDF", chordpro: "Elvanto's ChordPro" }[meta.source] || "Elvanto")} - check it against the original</summary><ul>${meta.warnings.map(w => `<li>${E(w)}</li>`).join("")}</ul></details>` : "";
-      box.innerHTML = `${stale}${notes}<main class="chart${editing ? " editing" : ""}">${body}</main><footer class="credits">${credits}</footer>`;
+      box.innerHTML = `${stale}${notes}<main class="chart${editing ? " editing" : ""}${settings.simple ? " simple" : ""}">${body}</main><footer class="credits">${credits}</footer>`;
       if ($("#usenew")) $("#usenew").onclick = () => { setOv(ctx, entry.id, { key: ov.key }); paint(); };
       view.edit = { one, out, cho };
     }
+    view.paint = paint;
     paint();
 
     function saveCho(cho) {

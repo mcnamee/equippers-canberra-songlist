@@ -124,3 +124,10 @@ dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .ed .n{color:var(--accent)}
 .ed .n::after{content:"•";font-size:.5em;vertical-align:super;margin-left:1px}
 .tools [hidden]{display:none}
+/* simplified view: fixed-width lyric cue, numbers left-aligned in one column */
+.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr);column-gap:.6em;align-items:baseline;margin:0 0 .3em}
+.cue{color:var(--dim);font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cue:empty::before{content:"·"}
+.sn{display:flex;flex-wrap:wrap;gap:.15em .75em;align-items:flex-start}
+.sn>span{display:inline-flex;flex-direction:column}
+.simple section{padding-top:10px}

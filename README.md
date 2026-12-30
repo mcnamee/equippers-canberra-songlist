@@ -67,6 +67,8 @@ python songcharts.py import "Song title" fix.cho  # or drop in a .cho made with 
 python songcharts.py unlock "Song title"          # let the next run convert it again
 ```
 
+Simple view: **Aa → Simple** shows each line as a short lyric cue plus just the numbers, lined up in one column for quick scanning on stage. It remembers the choice.
+
 Practice changes: in a song, tap **Aa**, then **Key** to change the key or **Edit chords** to change, delete (tap a chord) or add (tap a letter) chords. Type a number (`4/6`, `6m`, `b7`) or a letter chord in the key being played. Changes are saved on that device only, per set or playlist, and **Reset changes** undoes them.
 
 Extra library songs (not in a set): list titles in `data/library.json`, e.g. `{"songs": ["Praise", {"title": "Goodness of God", "key": "Ab"}]}`. Each run finds them in Elvanto's Songs area and converts their PDF charts.
