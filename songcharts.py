@@ -346,32 +346,26 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
 
     path = f"/songs/{_slug(title)}/"
     if not open_song(path):
-        page.goto(origin + "/songs/", wait_until="domcontentloaded", timeout=45_000)
-        page.wait_for_load_state("networkidle", timeout=45_000)
-        box = page.locator("input[type=search]").first
-        if box.count():  # the list filters by XHR as you search
-            from urllib.parse import unquote_plus
-            q = re.sub(r"[^\w\s]", " ", title).split()
-            q = " ".join(q[:3])
-            mine = lambda r: "keywords=" in r.url and norm(q) in norm(unquote_plus(r.url.split("keywords=")[1].split("&")[0]))
-            seen = []  # TEMP diagnostics
-            page.on("request", lambda r: "/songs/" in r.url and "keywords" in r.url and seen.append(re.sub(r"[A-Za-z0-9_-]{20,}", "*", r.url.replace(origin, ""))[:160]))
-            print(f"[charts] TEMP url before search: {page.url.replace(origin, '')[:80]} box={box.input_value()!r}")
-            box.fill("")
-            try:
-                with page.expect_response(mine, timeout=15_000):
-                    box.fill(q); box.press("Enter")
-            except Exception as e:
-                print(f"[charts] TEMP no matching response ({type(e).__name__})")
-            print(f"[charts] TEMP requests: {seen} box={box.input_value()!r}")
-            page.wait_for_load_state("networkidle", timeout=45_000)
-            page.wait_for_timeout(500)
-        rows = page.eval_on_selector_all(
-            "table tbody tr", "trs => trs.map(tr => { const a = tr.querySelector('a[href^=\"/songs/\"]');"
-            " return a ? [a.getAttribute('href'), (tr.querySelector('td')?.innerText || a.innerText).trim()] : null }).filter(Boolean)")
+        # The Songs page's own search request (an HTML fragment of result rows).
+        q = " ".join(re.sub(r"[^\w\s]", " ", title).split()[:3])
+        r = page.request.get(origin + "/songs/?load_data=1&set_view=search&keywords=" + quote(q),
+                             headers={"X-Requested-With": "XMLHttpRequest"}, timeout=45_000)
+        frag = r.text() if r.ok else ""
+        if frag.lstrip().startswith(("{", "[")):  # some versions wrap the HTML in JSON
+            with contextlib.suppress(ValueError):
+                d = json.loads(frag)
+                frag = json.dumps(d)
+        frag = frag.replace("\\/", "/").replace('\\"', '"')
+        rows = []
+        for h, inner in re.findall(r'href="(/songs/[^"/?#]+/)"[^>]*>(.*?)</a>', frag, re.S):
+            t = re.sub(r"<[^>]+>", " ", inner)
+            t = " ".join(t.split())
+            if t and (h, t) not in rows:
+                rows.append((h, t))
         path = next((h for h, t in rows if norm(t.split("\n")[0]) == norm(title)), None)
         if not path or not open_song(path):
-            print(f"[charts] library '{title}': search found {[t.split(chr(10))[0] for _, t in rows][:6]}")
+            print(f"[charts] library '{title}': search for {q!r} found {[t for _, t in rows][:6]}"
+                  + ("" if rows else f" (HTTP {r.status}, {len(frag)} bytes, {r.headers.get('content-type', '')[:30]})"))
             return None
 
     links = page.eval_on_selector_all("a[href]", "els => els.map(e => [e.getAttribute('href'), e.innerText.trim()])")
