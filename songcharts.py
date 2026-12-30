@@ -26,6 +26,7 @@ import argparse
 import base64
 import contextlib
 import hashlib
+import html
 import io
 import json
 import os
@@ -355,7 +356,7 @@ def find_library_song(page, origin: str, req: dict) -> dict | None:
                                  headers={"X-Requested-With": "XMLHttpRequest"}, timeout=45_000)
             frag = (r.text() if r.ok else "").replace("\\/", "/").replace('\\"', '"')
             for h, inner in re.findall(r'href="(/songs/[^"/?#]+/)"[^>]*>(.*?)</a>', frag, re.S):
-                t = " ".join(re.sub(r"<[^>]+>", " ", inner).split())
+                t = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", inner)).split())
                 if t and (h, t) not in rows:
                     rows.append((h, t))
             exact = [h for h, t in rows if norm(t) == norm(title)]
