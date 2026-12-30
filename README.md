@@ -10,8 +10,8 @@ Sunday Setlist reads the set from Elvanto, turns every chord chart into Nashvill
 
 [**Open the app →**](https://mcnamee.github.io/sunday-setlist/)
 
+<img src=".github/readme/home.png" width="250" alt="This Sunday's set">&nbsp;&nbsp;
 <img src=".github/readme/chart.png" width="250" alt="A song shown as a number chart">&nbsp;&nbsp;
-<img src=".github/readme/simple.png" width="250" alt="Simple view: lyric cues and numbers">&nbsp;&nbsp;
 <img src=".github/readme/full-letters.png" width="250" alt="Full chords with letters underneath">
 
 </div>
